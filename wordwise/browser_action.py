@@ -1,4 +1,4 @@
-"""Browser bulk-fetch action: select notes, fetch frequency & image for all of them."""
+"""Bulk fetching: for notes selected in the Browser, or all notes with blank fields."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from aqt import gui_hooks, mw
 from aqt.browser import Browser
 from aqt.operations import QueryOp
 from aqt.qt import QAction
-from aqt.utils import showInfo, showWarning
+from aqt.utils import askUser, showInfo, showWarning
 
-from . import config_schema, fetcher
+from . import config_schema, fetcher, images, scan
 
 
 @dataclass
@@ -22,6 +22,8 @@ class BulkSummary:
     not_found_image: int = 0
     skipped_no_word: int = 0
     skipped_no_profile: int = 0
+    skipped_missing_fields: int = 0
+    last_missing_field: str = ""
     last_image_error: str = ""
     updated_gender: int = 0
     not_found_gender: int = 0
@@ -46,7 +48,7 @@ def _want_cancel() -> bool:
         return False
 
 
-def _run_bulk_fetch(col, note_ids, cfg) -> BulkSummary:
+def _run_bulk_fetch(col, note_ids, cfg, overwrite: bool) -> BulkSummary:
     summary = BulkSummary()
     total = len(note_ids)
     for i, nid in enumerate(note_ids, start=1):
@@ -58,7 +60,9 @@ def _run_bulk_fetch(col, note_ids, cfg) -> BulkSummary:
         note_type_name = note.note_type()["name"]
         profile = config_schema.find_profile(cfg, note_type_name)
 
-        preview_word = (note[profile["word_field"]] or "").strip() if profile else ""
+        preview_word = ""
+        if profile and profile["word_field"] in note:
+            preview_word = fetcher.plain_text(note[profile["word_field"]])
         label = f"Wordwise: note {i}/{total}" + (f" — {preview_word}" if preview_word else "")
         _update_progress(label, i, total)
 
@@ -73,8 +77,12 @@ def _run_bulk_fetch(col, note_ids, cfg) -> BulkSummary:
             profile,
             cfg["pexels_api_key"],
             cfg["pixabay_api_key"],
-            overwrite=cfg.get("overwrite_existing", False),
+            overwrite=overwrite,
         )
+        if result.missing_fields:
+            summary.skipped_missing_fields += 1
+            summary.last_missing_field = f'"{result.missing_fields[0]}" in note type "{note_type_name}"'
+            continue
         if result.skipped_no_word:
             summary.skipped_no_word += 1
             continue
@@ -101,8 +109,7 @@ def _run_bulk_fetch(col, note_ids, cfg) -> BulkSummary:
     return summary
 
 
-def _on_success(browser: Browser, summary: BulkSummary, overwrite: bool, total: int) -> None:
-    browser.table.reset()
+def _show_summary(summary: BulkSummary, overwrite: bool, total: int) -> None:
     mode = "overwrite existing values" if overwrite else "skip existing values"
     heading = (
         f"Wordwise fetch cancelled after {summary.notes_processed}/{total} notes."
@@ -119,6 +126,11 @@ def _on_success(browser: Browser, summary: BulkSummary, overwrite: bool, total: 
         f"Skipped (empty word field): {summary.skipped_no_word}\n"
         f"Skipped (no profile for note type): {summary.skipped_no_profile}"
     )
+    if summary.skipped_missing_fields:
+        text += (
+            f"\nSkipped (field not in note type): {summary.skipped_missing_fields}"
+            f"\n\nMissing field: {summary.last_missing_field}. Update the profile in Tools ▸ Wordwise Settings…."
+        )
     if summary.last_image_error:
         text += f"\n\nLast image error seen: {summary.last_image_error}"
     if summary.last_gender_error:
@@ -142,13 +154,62 @@ def _fetch_selected(browser: Browser) -> None:
             "but images will be skipped until you add at least one key in Tools ▸ Wordwise Settings…."
         )
 
-    overwrite = cfg.get("overwrite_existing", False)
-    total = len(note_ids)
+    _start_bulk_fetch(browser, note_ids, cfg, cfg.get("overwrite_existing", False), browser.table.reset)
+
+
+def _start_bulk_fetch(parent, note_ids, cfg, overwrite: bool, refresh) -> None:
+    def on_success(summary: BulkSummary) -> None:
+        refresh()
+        _show_summary(summary, overwrite, len(note_ids))
+
     QueryOp(
-        parent=browser,
-        op=lambda col: _run_bulk_fetch(col, note_ids, cfg),
-        success=lambda summary: _on_success(browser, summary, overwrite, total),
+        parent=parent,
+        op=lambda col: _run_bulk_fetch(col, note_ids, cfg, overwrite),
+        success=on_success,
     ).with_progress("Wordwise: fetching frequency, images & gender…").run_in_background()
+
+
+def _format_duration(seconds: float) -> str:
+    minutes = max(1, round(seconds / 60))
+    if minutes < 60:
+        return f"{minutes} min"
+    return f"{minutes // 60} h {minutes % 60} min"
+
+
+def _on_scan_done(found: scan.ScanResult, cfg) -> None:
+    problems = ""
+    if found.problems:
+        problems = "\n\nNot scanned (fix in Tools ▸ Wordwise Settings…):\n" + "\n".join(found.problems)
+    if not found.note_ids:
+        showInfo("Wordwise: no notes with missing fields found." + problems)
+        return
+
+    counts = "\n".join(f"{name}: {count}" for name, count in found.blank_counts.items())
+    text = f"Notes with missing fields: {len(found.note_ids)}\n\n{counts}"
+    if found.image_lookups and cfg["pexels_api_key"]:
+        duration = _format_duration(found.image_lookups * images.PEXELS_SECONDS_PER_REQUEST)
+        text += (
+            f"\n\nImage searches are rate-limited, so this can take about {duration}. "
+            "You can cancel partway; notes already filled are kept."
+        )
+    text += problems + "\n\nFill them now? Existing values are never changed."
+    if askUser(text):
+        _start_bulk_fetch(mw, found.note_ids, cfg, False, mw.reset)
+
+
+def fill_missing_fields() -> None:
+    """Scan every configured note type and offer to fill the blanks."""
+    if mw.col is None:
+        return
+    cfg = config_schema.get_config()
+    if not cfg["profiles"]:
+        showWarning("No Wordwise profiles configured. Use Tools ▸ Wordwise Settings… first.")
+        return
+    QueryOp(
+        parent=mw,
+        op=lambda col: scan.find_incomplete_notes(col, cfg),
+        success=lambda found: _on_scan_done(found, cfg),
+    ).with_progress("Wordwise: scanning for missing fields…").run_in_background()
 
 
 def _on_browser_menus_did_init(browser: Browser) -> None:

@@ -1,0 +1,10 @@
+[tool.ruff]
+# Anki 2.1.50 (our min_point_version) ships Python 3.9.
+target-version = "py39"
+
+[tool.ruff.lint]
+# Real errors only (syntax, undefined names, unused imports), no style rules.
+select = ["E4", "E7", "E9", "F"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

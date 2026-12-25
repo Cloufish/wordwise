@@ -35,18 +35,20 @@ _GENDER_TAGS = ("masculine", "feminine", "neuter")
 DEFAULT_LANGUAGE = "de"
 
 
-def lookup(word: str, language_code: str) -> Tuple[Optional[str], Optional[str]]:
+def lookup(word: str, language_code: str) -> Tuple[Optional[str], Optional[str], bool]:
     """Look up the grammatical gender of `word` in the given language.
 
-    Returns (gender_value, error_reason). On success error_reason is None.
-    On any failure gender_value is None and error_reason describes why.
+    Returns (gender_value, error_reason, answered). On success error_reason is
+    None. On any failure gender_value is None and error_reason describes why.
+    `answered` is True only if the dictionary actually responded, so callers can
+    tell "this word has no gender" from "the request failed".
     """
     if not word:
-        return None, "no word to search for"
+        return None, "no word to search for", False
 
     language_code = (language_code or "").strip()
     if not language_code:
-        return None, "no gender language configured"
+        return None, "no gender language configured", False
 
     url = f"{API_BASE}/{urllib.parse.quote(language_code)}/{urllib.parse.quote(word)}"
     request = urllib.request.Request(url, headers={"User-Agent": net.USER_AGENT})
@@ -55,19 +57,19 @@ def lookup(word: str, language_code: str) -> Tuple[Optional[str], Optional[str]]
         with net.open_url(request) as response:
             data = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        return None, f"freedictionaryapi.com HTTP {e.code}: {e.reason}"
+        return None, f"freedictionaryapi.com HTTP {e.code}: {e.reason}", False
     except urllib.error.URLError as e:
-        return None, f"network error reaching freedictionaryapi.com: {e.reason}"
+        return None, f"network error reaching freedictionaryapi.com: {e.reason}", False
     except Exception as e:
-        return None, f"unexpected error calling freedictionaryapi.com: {e!r}"
+        return None, f"unexpected error calling freedictionaryapi.com: {e!r}", False
 
     entries = data.get("entries") or []
     if not entries:
-        return None, f"no dictionary entry found for '{word}' ({language_code})"
+        return None, f"no dictionary entry found for '{word}' ({language_code})", True
 
     noun_entry = next((e for e in entries if e.get("partOfSpeech") == "noun"), None)
     if noun_entry is None:
-        return None, f"'{word}' has a dictionary entry but isn't tagged as a noun ({language_code})"
+        return None, f"'{word}' has a dictionary entry but isn't tagged as a noun ({language_code})", True
 
     values: List[str] = []
     for sense in noun_entry.get("senses") or []:
@@ -76,6 +78,6 @@ def lookup(word: str, language_code: str) -> Tuple[Optional[str], Optional[str]]
                 values.append(tag)
 
     if not values:
-        return None, f"found a noun entry for '{word}' but no gender tag was present ({language_code})"
+        return None, f"found a noun entry for '{word}' but no gender tag was present ({language_code})", True
 
-    return "/".join(values), None
+    return "/".join(values), None, True
