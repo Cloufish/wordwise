@@ -37,7 +37,8 @@ class _RateLimiter:
 
 # Pexels' free tier is rate-limited to 200 requests/hour (per its docs). It's the
 # primary/common-case provider, so this is the throttle that matters most.
-_pexels_rate_limiter = _RateLimiter(3600 / 200)
+PEXELS_SECONDS_PER_REQUEST = 3600 / 200
+_pexels_rate_limiter = _RateLimiter(PEXELS_SECONDS_PER_REQUEST)
 
 # Pixabay allows up to 100 requests per 60 seconds per key; paced conservatively to
 # ~1/second. It's only hit as a fallback when Pexels finds nothing, so this matters

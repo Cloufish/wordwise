@@ -22,7 +22,7 @@ from aqt.qt import (
 )
 from aqt.utils import showWarning
 
-from . import config_schema, gender
+from . import config_schema, fetcher, gender
 
 _SAME_AS_WORD_FIELD = "(same as Word field)"
 _NO_GENDER = "(none — don't fetch gender)"
@@ -153,7 +153,7 @@ class ProfileEditDialog(QDialog):
         if gender_field == _NO_GENDER:
             gender_field = ""
 
-        self.result_profile = {
+        result_profile = {
             "note_type": self.note_type_combo.currentText(),
             "word_field": self.word_field_combo.currentText(),
             "frequency_field": self.frequency_field_combo.currentText(),
@@ -163,6 +163,11 @@ class ProfileEditDialog(QDialog):
             "gender_language": self.gender_language_edit.text().strip() or gender.DEFAULT_LANGUAGE,
             "frequency_list_path": self.path_edit.text().strip(),
         }
+        conflict = fetcher.field_conflict(result_profile)
+        if conflict:
+            showWarning(conflict)
+            return
+        self.result_profile = result_profile
         self.accept()
 
 

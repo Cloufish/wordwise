@@ -11,6 +11,10 @@ from . import config_schema, fetcher
 
 
 def _on_success(editor: Editor, result: fetcher.FetchResult) -> None:
+    if result.missing_fields:
+        names = ", ".join(result.missing_fields)
+        showWarning(f"This note type has no field named: {names}. Update the profile in Tools ▸ Wordwise Settings….")
+        return
     if result.skipped_no_word:
         tooltip("Wordwise: word field is empty, nothing to fetch.")
         return

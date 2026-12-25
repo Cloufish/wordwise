@@ -23,7 +23,10 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
      https://pixabay.com/api/docs/ (the key is shown right on that docs page once
      logged in). Used automatically when Pexels finds nothing for a word.
    - Gender lookup needs no key — freedictionaryapi.com is used as-is.
-3. **Install the add-on.** Copy (or symlink) the `wordwise/` folder into your Anki
+3. **Install the add-on.** Download `wordwise.ankiaddon` from the
+   [latest release](https://github.com/Cloufish/wordwise/releases/latest) and open it
+   with Anki (Tools ▸ Add-ons ▸ Install from file…), then restart Anki. For
+   development, instead copy (or symlink) the `wordwise/` folder into your Anki
    `addons21` directory (find it via Anki: Tools ▸ Add-ons ▸ View Files), then restart Anki.
 4. **Configure it.** Open the Wordwise settings dialog either via the main Anki
    window's **Tools ▸ Wordwise Settings…** menu item, or via **Tools ▸ Add-ons**
@@ -110,13 +113,18 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
 
 ## Usage
 
+- **Every note with blanks**: **Tools ▸ Wordwise: Fill Missing Fields…** scans all
+  notes whose Note Type has a profile, shows how many have a blank Frequency, Image
+  or Gender field, and fills them once you confirm. It never changes existing values,
+  even with overwrite turned on. Blank images are only counted if an API key is set.
+
 - **Single note**: while editing a note, click the **WW** button in the editor toolbar.
 - **Multiple notes**: in the Browser, select the notes, then use
   **Notes ▸ Wordwise: Fetch Frequency, Image & Gender**. A progress window shows
   which note is currently being processed (e.g. "note 12/50 — Rechnung") and can
   be cancelled partway through — already-processed notes keep their changes.
 
-By default, fields that already have content are left untouched — fetching only
+Otherwise, by default, fields that already have content are left untouched — fetching only
 fills in blanks. Enable **Overwrite existing Frequency/Image field content** in
 Wordwise Settings to always re-fetch and replace instead.
 
@@ -138,3 +146,20 @@ Wordwise Settings to always re-fetch and replace instead.
   covers — including languages with no grammatical gender, which will simply
   never find a gender tag rather than reporting anything misleading.
 # wordwise
+
+## Development
+
+```sh
+pip install -r requirements-dev.txt
+ruff check .
+pytest
+```
+
+CI runs these on every push to `main` and every pull request, and attaches a built
+`wordwise.ankiaddon` to the run. To release, set `human_version` in
+`wordwise/manifest.json`, commit, then push a matching tag:
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
