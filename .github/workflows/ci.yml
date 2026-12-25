@@ -13,16 +13,18 @@ permissions:
 jobs:
   test:
     name: Test (${{ matrix.name }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: oldest supported Anki
+            os: ubuntu-24.04 # newer images have no Python 3.9
             python: "3.9"
             anki: "anki==2.1.50" # min_point_version in manifest.json
           - name: latest Anki
+            os: ubuntu-latest
             python: "3.13"
             anki: "anki"
     steps:
