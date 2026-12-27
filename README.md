@@ -142,6 +142,13 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
   pronunciations are only counted if an API key for them is set. Words that aren't in
   your frequency list are left out, and so are searches that found nothing in the last
   30 days. The two ways below search for those again.
+- **Automatically, once a day**: turn on **Fill missing fields automatically once a
+  day, while Anki is open** in Wordwise Settings. It does the same as **Fill Missing
+  Fields…** without asking, shortly after you open Anki and after its sync, or when a new
+  day starts while Anki is open. You can keep reviewing: everything is looked up in the
+  background and saved at once at the end, and a message says how many notes were filled.
+  See [Notes](#notes) for its limits.
+
 - **Single note**: while editing a note, click the **WW** button in the editor toolbar.
 - **Multiple notes**: in the Browser, select the notes, then use
   **Notes ▸ Wordwise: Fetch Frequency, Image, Gender & Pronunciation**. A progress window shows
@@ -177,6 +184,14 @@ Wordwise Settings to always re-fetch and replace instead.
   fetch with more images than that fills in everything else first, then waits for the
   remaining images. You can cancel the wait and run **Fill Missing Fields…** later.
   If Pexels refuses a request, no more images are fetched in that run.
+- The automatic fill handles up to 500 notes a day, newest first, within the same Pexels
+  and Forvo limits. It doesn't wait for Pexels: images over the hourly limit are left for
+  the next day. If you have many blank fields, run **Fill Missing Fields…** once first.
+  Your own edits made during the fill are kept. While the Browser or another Anki window
+  is active, saving waits until you are back in the main window. If you close Anki or
+  start a fill yourself, what was found so far is saved; without internet it tries again
+  after 30 minutes. Add-ons only run while Anki is open. To run it on days you don't open
+  Anki, let your system start Anki at a set time, e.g. with Windows Task Scheduler.
 - Wordwise makes at most 300 Forvo requests a day, below the Non-Profit plan's 500.
   Looking up a word and downloading its recording count as one request each, so that
   is about 150 words. The count resets at 22:00 UTC, like Forvo's, and is kept per

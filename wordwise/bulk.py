@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Collection, List
 
+from anki.collection import OpChanges
 from anki.notes import Note
 
 from . import fetcher, images, profiles
@@ -46,7 +47,7 @@ def format_duration(seconds: float) -> str:
     return " ".join(part for part in (f"{hours} h" if hours else "", f"{minutes} min" if minutes else "") if part)
 
 
-class _UndoStep:
+class UndoStep:
     """Saves notes so that a single undo reverts them all. Anki only keeps 30 steps."""
 
     def __init__(self, col):
@@ -54,33 +55,34 @@ class _UndoStep:
         self._step = None
         self._last_seen = None
 
-    def save(self, note: Note) -> None:
+    def save(self, note: Note) -> OpChanges:
+        """Returns the changes of the whole step so far."""
         # Merging includes everything since our step. If something else changed the
         # collection in between (VocabSieve can add notes during a run), start a new
         # step, or undoing ours would revert that change as well.
         if self._step is None or self._col.undo_status().last_step != self._last_seen:
             self._step = self._col.add_custom_undo_entry("Wordwise")
         self._col.update_note(note)
-        self._col.merge_undo_entries(self._step)
+        changes = self._col.merge_undo_entries(self._step)
         self._last_seen = self._col.undo_status().last_step
+        return changes
 
 
-class _Run:
-    """Fetches for one note at a time and keeps the summary."""
+class Run:
+    """Fetches for one note at a time, passes it to `save` if it changed, and keeps the summary."""
 
-    def __init__(self, col, cfg: dict, overwrite: bool, misses: Misses):
+    def __init__(self, col, cfg: dict, overwrite: bool, misses: Misses, save: Callable[[Note], object]):
         self.summary = BulkSummary()
         self._col = col
         self._cfg = cfg
         self._overwrite = overwrite
         self._misses = misses
-        self._undo = _UndoStep(col)
+        self._save = save
         self._touched = set()
         # Profiles Forvo refused a request for (e.g. daily limit reached): stop asking.
         self._forvo_refused = set()
 
-    def fetch(self, note: Note, profile: dict, targets: Collection[str], postpone_images: bool = False) -> bool:
-        """Returns False if the note's image was postponed."""
+    def fetch(self, note: Note, profile: dict, targets: Collection[str], postpone_images: bool = False) -> fetcher.FetchResult:
         stopped = {IMAGE} if self.summary.images_stopped else set()
         if id(profile) in self._forvo_refused:
             stopped.add(AUDIO)
@@ -101,10 +103,10 @@ class _Run:
             or result.gender_cleared
             or result.audio_set
         ):
-            self._undo.save(note)
+            self._save(note)
             self._touched.add(note.id)
         self._record(result, note, profile)
-        return not result.image_postponed
+        return result
 
     def _record(self, result: fetcher.FetchResult, note: Note, profile: dict) -> None:
         summary = self.summary
@@ -151,7 +153,7 @@ def run(
 ) -> BulkSummary:
     """Fetch for each note. Images that have to wait for Pexels' hourly limit come
     last, so that they don't hold up everything else."""
-    run = _Run(col, cfg, overwrite, misses)
+    run = Run(col, cfg, overwrite, misses, UndoStep(col).save)
     summary = run.summary
     finder = profiles.ProfileFinder(col, cfg["profiles"])
     summary.problems = finder.problems
@@ -173,7 +175,7 @@ def run(
             summary.skipped_no_profile += 1
             continue
         update_progress(label(f"note {i}/{total}", note, profile), i, total)
-        if not run.fetch(note, profile, TARGETS, postpone_images=True):
+        if run.fetch(note, profile, TARGETS, postpone_images=True).image_postponed:
             postponed.append((note_id, profile))
 
     def wait_for_pexels() -> bool:

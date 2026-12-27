@@ -22,6 +22,11 @@ except ImportError:
     _SSL_CONTEXT = None
 
 
+def is_network_error(error: Optional[str]) -> bool:
+    """Whether a lookup's error says that the site couldn't be reached at all."""
+    return "network error" in (error or "")
+
+
 def open_url(request_or_url, timeout: int = 15):
     return urllib.request.urlopen(request_or_url, timeout=timeout, context=_SSL_CONTEXT)
 

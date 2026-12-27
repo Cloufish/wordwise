@@ -3,5 +3,6 @@
     "pixabay_api_key": "",
     "forvo_api_key": "",
     "profiles": [],
-    "overwrite_existing": false
+    "overwrite_existing": false,
+    "auto_fill": false
 }

@@ -8,7 +8,7 @@ from aqt.operations import QueryOp
 from aqt.qt import QAction
 from aqt.utils import askUser, showInfo, showWarning
 
-from . import bulk, config_schema, forvo, images, scan
+from . import auto_fill, bulk, config_schema, forvo, images, scan
 from .misses import RETRY_DAYS, Misses
 
 
@@ -95,6 +95,7 @@ def _fetch_selected(browser: Browser) -> None:
             "but images will be skipped until you add at least one key in Tools ▸ Wordwise Settings…."
         )
 
+    auto_fill.stop()
     # The notes were picked by hand, so also repeat searches that found nothing before.
     misses = Misses(search_again=True)
     _start_bulk_fetch(browser, note_ids, cfg, cfg.get("overwrite_existing", False), misses, browser.table.reset)
@@ -160,6 +161,7 @@ def fill_missing_fields() -> None:
     if not cfg["profiles"]:
         showWarning("No Wordwise profiles configured. Use Tools ▸ Wordwise Settings… first.")
         return
+    auto_fill.stop()
     misses = Misses()
     QueryOp(
         parent=mw,

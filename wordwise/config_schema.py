@@ -49,6 +49,8 @@ class Config(TypedDict):
     # When True, fetching overwrites Frequency/Image fields that already have
     # content instead of skipping them.
     overwrite_existing: bool
+    # When True, blank fields are filled once a day without asking.
+    auto_fill: bool
 
 
 def get_config() -> Config:
@@ -60,6 +62,7 @@ def get_config() -> Config:
     cfg.setdefault("forvo_api_key", "")
     cfg.setdefault("profiles", [])
     cfg.setdefault("overwrite_existing", False)
+    cfg.setdefault("auto_fill", False)
     for profile in cfg["profiles"]:
         profile.setdefault("name", "")
         profile.setdefault("deck_id", None)
