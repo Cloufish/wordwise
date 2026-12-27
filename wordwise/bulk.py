@@ -1,0 +1,202 @@
+"""Fetching for many notes at once. Free of GUI code, so that it can be tested."""
+
+from __future__ import annotations
+
+import math
+import time
+from dataclasses import dataclass, field
+from typing import Callable, Collection, List
+
+from anki.notes import Note
+
+from . import fetcher, images, profiles
+from .fetcher import AUDIO, IMAGE, TARGETS
+from .misses import Misses
+
+
+@dataclass
+class BulkSummary:
+    notes_touched: int = 0
+    updated_frequency: int = 0
+    updated_image: int = 0
+    not_found_frequency: int = 0
+    not_found_image: int = 0
+    skipped_no_word: int = 0
+    skipped_no_profile: int = 0
+    skipped_missing_fields: int = 0
+    last_missing_field: str = ""
+    last_image_error: str = ""
+    # Images not fetched because the run was cancelled while waiting for Pexels.
+    images_left: int = 0
+    images_stopped: bool = False
+    updated_gender: int = 0
+    not_found_gender: int = 0
+    last_gender_error: str = ""
+    updated_audio: int = 0
+    not_found_audio: int = 0
+    last_audio_error: str = ""
+    audio_stopped: bool = False
+    cancelled: bool = False
+    notes_processed: int = 0
+    problems: List[str] = field(default_factory=list)
+
+
+def format_duration(seconds: float) -> str:
+    hours, minutes = divmod(max(1, math.ceil(seconds / 60)), 60)
+    return " ".join(part for part in (f"{hours} h" if hours else "", f"{minutes} min" if minutes else "") if part)
+
+
+class _UndoStep:
+    """Saves notes so that a single undo reverts them all. Anki only keeps 30 steps."""
+
+    def __init__(self, col):
+        self._col = col
+        self._step = None
+        self._last_seen = None
+
+    def save(self, note: Note) -> None:
+        # Merging includes everything since our step. If something else changed the
+        # collection in between (VocabSieve can add notes during a run), start a new
+        # step, or undoing ours would revert that change as well.
+        if self._step is None or self._col.undo_status().last_step != self._last_seen:
+            self._step = self._col.add_custom_undo_entry("Wordwise")
+        self._col.update_note(note)
+        self._col.merge_undo_entries(self._step)
+        self._last_seen = self._col.undo_status().last_step
+
+
+class _Run:
+    """Fetches for one note at a time and keeps the summary."""
+
+    def __init__(self, col, cfg: dict, overwrite: bool, misses: Misses):
+        self.summary = BulkSummary()
+        self._col = col
+        self._cfg = cfg
+        self._overwrite = overwrite
+        self._misses = misses
+        self._undo = _UndoStep(col)
+        self._touched = set()
+        # Profiles Forvo refused a request for (e.g. daily limit reached): stop asking.
+        self._forvo_refused = set()
+
+    def fetch(self, note: Note, profile: dict, targets: Collection[str], postpone_images: bool = False) -> bool:
+        """Returns False if the note's image was postponed."""
+        stopped = {IMAGE} if self.summary.images_stopped else set()
+        if id(profile) in self._forvo_refused:
+            stopped.add(AUDIO)
+        result = fetcher.fetch_for_note(
+            self._col,
+            note,
+            profile,
+            self._cfg,
+            self._misses,
+            self._overwrite,
+            [target for target in targets if target not in stopped],
+            postpone_images,
+        )
+        if (
+            result.frequency_set
+            or result.image_set
+            or result.gender_set
+            or result.gender_cleared
+            or result.audio_set
+        ):
+            self._undo.save(note)
+            self._touched.add(note.id)
+        self._record(result, note, profile)
+        return not result.image_postponed
+
+    def _record(self, result: fetcher.FetchResult, note: Note, profile: dict) -> None:
+        summary = self.summary
+        summary.notes_touched = len(self._touched)
+        if result.missing_fields:
+            summary.skipped_missing_fields += 1
+            problem = f'Note type "{note.note_type()["name"]}" has no field "{result.missing_fields[0]}"'
+            summary.last_missing_field = profiles.about(profile, problem)
+        summary.skipped_no_word += result.skipped_no_word
+        summary.updated_frequency += result.frequency_set
+        summary.not_found_frequency += result.frequency_not_found
+
+        summary.updated_image += result.image_set
+        summary.not_found_image += result.image_not_found
+        if result.image_not_found or result.image_refused_by:
+            summary.last_image_error = result.image_error or summary.last_image_error
+        if "pexels" in result.image_refused_by:
+            # Pixabay is no substitute for a whole run: it doesn't want mass queries.
+            summary.images_stopped = True
+        elif "pixabay" in result.image_refused_by:
+            self._cfg = {**self._cfg, "pixabay_api_key": ""}
+
+        summary.updated_gender += result.gender_set
+        summary.not_found_gender += result.gender_not_found
+        summary.last_gender_error = result.gender_error or summary.last_gender_error
+
+        summary.updated_audio += result.audio_set
+        summary.not_found_audio += result.audio_not_found
+        if not summary.audio_stopped:
+            summary.last_audio_error = result.audio_error or summary.last_audio_error
+        if result.audio_rejected:
+            self._forvo_refused.add(id(profile))
+            summary.audio_stopped = True
+
+
+def run(
+    col,
+    note_ids: List[int],
+    cfg: dict,
+    overwrite: bool,
+    misses: Misses,
+    update_progress: Callable[[str, int, int], None],
+    want_cancel: Callable[[], bool],
+) -> BulkSummary:
+    """Fetch for each note. Images that have to wait for Pexels' hourly limit come
+    last, so that they don't hold up everything else."""
+    run = _Run(col, cfg, overwrite, misses)
+    summary = run.summary
+    finder = profiles.ProfileFinder(col, cfg["profiles"])
+    summary.problems = finder.problems
+
+    def label(text: str, note: Note, profile: dict) -> str:
+        word = fetcher.plain_text(note[profile["word_field"]]) if profile["word_field"] in note else ""
+        return f"Wordwise: {text}" + (f" — {word}" if word else "")
+
+    postponed = []
+    total = len(note_ids)
+    for i, note_id in enumerate(note_ids, start=1):
+        if want_cancel():
+            summary.cancelled = True
+            break
+        note = col.get_note(note_id)
+        profile = finder.for_note(note)
+        summary.notes_processed += 1
+        if profile is None:
+            summary.skipped_no_profile += 1
+            continue
+        update_progress(label(f"note {i}/{total}", note, profile), i, total)
+        if not run.fetch(note, profile, TARGETS, postpone_images=True):
+            postponed.append((note_id, profile))
+
+    def wait_for_pexels() -> bool:
+        """Returns False if cancelled."""
+        while not want_cancel():
+            seconds = images.pexels_wait()
+            if seconds <= 0:
+                return True
+            update_progress(
+                f"Wordwise: waiting for Pexels' hourly limit, about {format_duration(seconds)}\n"
+                f"{summary.images_left} images left, everything else is done. You can cancel and continue later.",
+                len(postponed) - summary.images_left,
+                len(postponed),
+            )
+            time.sleep(min(seconds, 0.5))
+        return False
+
+    summary.images_left = len(postponed)
+    for i, (note_id, profile) in enumerate(postponed, start=1):
+        if summary.cancelled or summary.images_stopped or not wait_for_pexels():
+            break
+        note = col.get_note(note_id)
+        update_progress(label(f"image {i}/{len(postponed)}", note, profile), i, len(postponed))
+        run.fetch(note, profile, [IMAGE])
+        summary.images_left -= 1
+    return summary

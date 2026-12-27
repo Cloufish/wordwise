@@ -1,9 +1,6 @@
-"""Bulk fetching: for notes selected in the Browser, or all notes with blank fields."""
+"""Menu actions that fetch for many notes: those selected in the Browser, or all with blank fields."""
 
 from __future__ import annotations
-
-from dataclasses import dataclass, field
-from typing import List
 
 from aqt import gui_hooks, mw
 from aqt.browser import Browser
@@ -11,31 +8,8 @@ from aqt.operations import QueryOp
 from aqt.qt import QAction
 from aqt.utils import askUser, showInfo, showWarning
 
-from . import config_schema, fetcher, forvo, images, profiles, scan
-
-
-@dataclass
-class BulkSummary:
-    notes_touched: int = 0
-    updated_frequency: int = 0
-    updated_image: int = 0
-    not_found_frequency: int = 0
-    not_found_image: int = 0
-    skipped_no_word: int = 0
-    skipped_no_profile: int = 0
-    skipped_missing_fields: int = 0
-    last_missing_field: str = ""
-    last_image_error: str = ""
-    updated_gender: int = 0
-    not_found_gender: int = 0
-    last_gender_error: str = ""
-    updated_audio: int = 0
-    not_found_audio: int = 0
-    last_audio_error: str = ""
-    audio_stopped: bool = False
-    cancelled: bool = False
-    notes_processed: int = 0
-    problems: List[str] = field(default_factory=list)
+from . import bulk, config_schema, forvo, images, scan
+from .misses import RETRY_DAYS, Misses
 
 
 def _update_progress(label: str, value: int, max_: int) -> None:
@@ -54,88 +28,7 @@ def _want_cancel() -> bool:
         return False
 
 
-def _run_bulk_fetch(col, note_ids, cfg, overwrite: bool) -> BulkSummary:
-    summary = BulkSummary()
-    total = len(note_ids)
-    finder = profiles.ProfileFinder(col, cfg["profiles"])
-    summary.problems = finder.problems
-    # Profiles Forvo refused a request for (e.g. daily limit reached): stop asking.
-    forvo_refused = set()
-    for i, nid in enumerate(note_ids, start=1):
-        if _want_cancel():
-            summary.cancelled = True
-            break
-
-        note = col.get_note(nid)
-        note_type_name = note.note_type()["name"]
-        profile = finder.for_note(note)
-
-        preview_word = ""
-        if profile and profile["word_field"] in note:
-            preview_word = fetcher.plain_text(note[profile["word_field"]])
-        label = f"Wordwise: note {i}/{total}" + (f" — {preview_word}" if preview_word else "")
-        _update_progress(label, i, total)
-
-        summary.notes_processed += 1
-        if profile is None:
-            summary.skipped_no_profile += 1
-            continue
-
-        result = fetcher.fetch_for_note(
-            col,
-            note,
-            profile,
-            cfg["pexels_api_key"],
-            cfg["pixabay_api_key"],
-            overwrite=overwrite,
-            forvo_api_key=None if id(profile) in forvo_refused else cfg["forvo_api_key"],
-        )
-        if result.missing_fields:
-            summary.skipped_missing_fields += 1
-            summary.last_missing_field = f'"{result.missing_fields[0]}" in note type "{note_type_name}"'
-            continue
-        if result.skipped_no_word:
-            summary.skipped_no_word += 1
-            continue
-
-        if (
-            result.frequency_set
-            or result.image_set
-            or result.gender_set
-            or result.gender_cleared
-            or result.audio_set
-        ):
-            col.update_note(note)
-            summary.notes_touched += 1
-        if result.frequency_set:
-            summary.updated_frequency += 1
-        if result.frequency_not_found:
-            summary.not_found_frequency += 1
-        if result.image_set:
-            summary.updated_image += 1
-        if result.image_not_found:
-            summary.not_found_image += 1
-            if result.image_error:
-                summary.last_image_error = result.image_error
-        if result.gender_set:
-            summary.updated_gender += 1
-        if result.gender_not_found:
-            summary.not_found_gender += 1
-            if result.gender_error:
-                summary.last_gender_error = result.gender_error
-        if result.audio_set:
-            summary.updated_audio += 1
-        if result.audio_not_found:
-            summary.not_found_audio += 1
-            if result.audio_error and not summary.audio_stopped:
-                summary.last_audio_error = result.audio_error
-        if result.audio_rejected:
-            forvo_refused.add(id(profile))
-            summary.audio_stopped = True
-    return summary
-
-
-def _show_summary(summary: BulkSummary, overwrite: bool, total: int) -> None:
+def _show_summary(summary: bulk.BulkSummary, overwrite: bool, total: int) -> None:
     mode = "overwrite existing values" if overwrite else "skip existing values"
     heading = (
         f"Wordwise fetch cancelled after {summary.notes_processed}/{total} notes."
@@ -158,10 +51,20 @@ def _show_summary(summary: BulkSummary, overwrite: bool, total: int) -> None:
     if summary.skipped_missing_fields:
         text += (
             f"\nSkipped (field not in note type): {summary.skipped_missing_fields}"
-            f"\n\nMissing field: {summary.last_missing_field}. Update the profile in Tools ▸ Wordwise Settings…."
+            f"\n\n{summary.last_missing_field}. Update the profile in Tools ▸ Wordwise Settings…."
         )
     if summary.last_image_error:
         text += f"\n\nLast image error seen: {summary.last_image_error}"
+    if summary.images_stopped:
+        text += (
+            "\nThe remaining images were skipped, to keep your Pexels key safe. Check the key, or wait an hour, "
+            "then run Tools ▸ Wordwise: Fill Missing Fields… to continue."
+        )
+    elif summary.images_left:
+        text += (
+            f"\n\nImages left because of Pexels' hourly limit: {summary.images_left}. "
+            "Run Tools ▸ Wordwise: Fill Missing Fields… later to continue."
+        )
     if summary.last_gender_error:
         text += f"\n\nLast gender error seen: {summary.last_gender_error}"
     if summary.last_audio_error:
@@ -171,6 +74,8 @@ def _show_summary(summary: BulkSummary, overwrite: bool, total: int) -> None:
             "\nThe remaining pronunciations were skipped. Once this is resolved or the daily limit resets, "
             "run Tools ▸ Wordwise: Fill Missing Fields… to continue."
         )
+    if summary.updated_image:
+        text += "\n\nPhotos provided by Pexels (www.pexels.com) and Pixabay (pixabay.com)."
     showInfo(text)
 
 
@@ -190,52 +95,61 @@ def _fetch_selected(browser: Browser) -> None:
             "but images will be skipped until you add at least one key in Tools ▸ Wordwise Settings…."
         )
 
-    _start_bulk_fetch(browser, note_ids, cfg, cfg.get("overwrite_existing", False), browser.table.reset)
+    # The notes were picked by hand, so also repeat searches that found nothing before.
+    misses = Misses(search_again=True)
+    _start_bulk_fetch(browser, note_ids, cfg, cfg.get("overwrite_existing", False), misses, browser.table.reset)
 
 
-def _start_bulk_fetch(parent, note_ids, cfg, overwrite: bool, refresh) -> None:
-    def on_success(summary: BulkSummary) -> None:
+def _start_bulk_fetch(parent, note_ids, cfg, overwrite: bool, misses: Misses, refresh) -> None:
+    def on_success(summary: bulk.BulkSummary) -> None:
         refresh()
+        mw.update_undo_actions()
         _show_summary(summary, overwrite, len(note_ids))
 
     QueryOp(
         parent=parent,
-        op=lambda col: _run_bulk_fetch(col, note_ids, cfg, overwrite),
+        op=lambda col: bulk.run(col, note_ids, cfg, overwrite, misses, _update_progress, _want_cancel),
         success=on_success,
     ).with_progress("Wordwise: fetching…").run_in_background()
 
 
-def _format_duration(seconds: float) -> str:
-    minutes = max(1, round(seconds / 60))
-    if minutes < 60:
-        return f"{minutes} min"
-    return f"{minutes // 60} h {minutes % 60} min"
+def _left_out(found: scan.ScanResult) -> str:
+    lines = []
+    if found.known_misses:
+        lines.append(
+            f"{found.known_misses}, because a search in the last {RETRY_DAYS} days found nothing. "
+            "To search again now, select the notes in the Browser."
+        )
+    if found.not_in_list:
+        lines.append(f"{found.not_in_list}, because the word isn't in your frequency list.")
+    return "\n\nBlank fields left out:\n" + "\n".join(lines) if lines else ""
 
 
-def _on_scan_done(found: scan.ScanResult, cfg) -> None:
+def _on_scan_done(found: scan.ScanResult, cfg, misses: Misses) -> None:
     problems = ""
     if found.problems:
         problems = "\n\nNot scanned (fix in Tools ▸ Wordwise Settings…):\n" + "\n".join(found.problems)
     if not found.note_ids:
-        showInfo("Wordwise: no notes with missing fields found." + problems)
+        showInfo("Wordwise: there are no missing fields to fill." + _left_out(found) + problems)
         return
 
     counts = "\n".join(f"{name}: {count}" for name, count in found.blank_counts.items())
     text = f"Notes with missing fields: {len(found.note_ids)}\n\n{counts}"
-    if found.image_lookups and cfg["pexels_api_key"]:
-        duration = _format_duration(found.image_lookups * images.PEXELS_SECONDS_PER_REQUEST)
+    wait = images.pexels_wait(found.image_lookups) if found.image_lookups and cfg["pexels_api_key"] else 0
+    if wait > 0:
         text += (
-            f"\n\nImage searches are rate-limited, so this can take about {duration}. "
-            "You can cancel partway; notes already filled are kept."
+            f"\n\nPexels limits searches to about {images.PEXELS_HOURLY_LIMIT} an hour, so the last images take "
+            f"about {bulk.format_duration(wait)}. Everything else is filled first, and you can cancel partway; "
+            "notes already filled are kept."
         )
     if found.audio_lookups:
         text += (
             f"\n\nPronunciations to look up on Forvo: {found.audio_lookups}. "
             f"Each takes up to 2 requests, and {forvo.requests_left()} of today's {forvo.DAILY_LIMIT} are left."
         )
-    text += problems + "\n\nFill them now? Existing values are never changed."
+    text += _left_out(found) + problems + "\n\nFill them now? Existing values are never changed."
     if askUser(text):
-        _start_bulk_fetch(mw, found.note_ids, cfg, False, mw.reset)
+        _start_bulk_fetch(mw, found.note_ids, cfg, False, misses, mw.reset)
 
 
 def fill_missing_fields() -> None:
@@ -246,10 +160,11 @@ def fill_missing_fields() -> None:
     if not cfg["profiles"]:
         showWarning("No Wordwise profiles configured. Use Tools ▸ Wordwise Settings… first.")
         return
+    misses = Misses()
     QueryOp(
         parent=mw,
-        op=lambda col: scan.find_incomplete_notes(col, cfg),
-        success=lambda found: _on_scan_done(found, cfg),
+        op=lambda col: scan.find_incomplete_notes(col, cfg, misses),
+        success=lambda found: _on_scan_done(found, cfg, misses),
     ).with_progress("Wordwise: scanning for missing fields…").run_in_background()
 
 

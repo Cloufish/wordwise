@@ -34,10 +34,11 @@ _DELETED_DECK = "(deleted deck)"
 def _profile_label(profile: dict) -> str:
     image_search_field = profile.get("image_search_field") or ""
     image_source = f"{image_search_field} (image search)" if image_search_field else profile["word_field"]
+    name = f'{profile["name"]}: ' if profile.get("name") else ""
     deck_id = profile.get("deck_id")
     deck = (mw.col.decks.name_if_exists(deck_id) or _DELETED_DECK) if deck_id else _ALL_DECKS
     label = (
-        f'{profile["note_type"]} in {deck}  '
+        f'{name}{profile["note_type"]} in {deck}  '
         f'(word: {profile["word_field"]} → '
         f'freq: {profile["frequency_field"]}, image: {profile["image_field"]} '
         f'[search: {image_source}]'
@@ -51,12 +52,28 @@ def _profile_label(profile: dict) -> str:
     return label + ")"
 
 
+def _label_with_link(html: str) -> QLabel:
+    label = QLabel(html)
+    label.setOpenExternalLinks(True)
+    return label
+
+
+def _side_by_side(field_combo: QComboBox, language_edit: QLineEdit) -> QHBoxLayout:
+    row = QHBoxLayout()
+    row.addWidget(field_combo, 2)
+    row.addWidget(language_edit, 1)
+    return row
+
+
 class ProfileEditDialog(QDialog):
     def __init__(self, parent, profile: Optional[dict] = None, others: Optional[List[dict]] = None):
         super().__init__(parent)
         self.setWindowTitle("Wordwise Profile")
         self.profile = dict(profile) if profile else None
         self.others = others or []
+
+        self.name_edit = QLineEdit()
+        self.name_edit.setPlaceholderText("e.g. German")
 
         self.note_type_combo = QComboBox()
         self.note_type_combo.addItems(sorted(mw.col.models.all_names()))
@@ -92,6 +109,8 @@ class ProfileEditDialog(QDialog):
         buttons.rejected.connect(self.reject)
 
         layout = QVBoxLayout()
+        layout.addWidget(QLabel("Profile name (optional):"))
+        layout.addWidget(self.name_edit)
         layout.addWidget(QLabel("Note Type:"))
         layout.addWidget(self.note_type_combo)
         layout.addWidget(QLabel("Deck (this profile applies only to it and its sub-decks):"))
@@ -104,20 +123,17 @@ class ProfileEditDialog(QDialog):
         layout.addWidget(self.image_field_combo)
         layout.addWidget(QLabel("Image search field (optional — e.g. an English translation, since\nPexels/Pixabay tend to return better results in English; leave as\n\"(same as Word field)\" to search using the Word field):"))
         layout.addWidget(self.image_search_field_combo)
-        layout.addWidget(QLabel("Gender field (optional — target field for noun gender):"))
-        layout.addWidget(self.gender_field_combo)
-        layout.addWidget(QLabel("Gender language (ISO 639-1 code, e.g. \"de\" — used to look up the\nWord field on freedictionaryapi.com):"))
-        layout.addWidget(self.gender_language_edit)
-        layout.addWidget(QLabel("Pronunciation field (optional — target field for Forvo audio):"))
-        layout.addWidget(self.audio_field_combo)
-        layout.addWidget(QLabel("Pronunciation language (Forvo language code, e.g. \"de\"):"))
-        layout.addWidget(self.audio_language_edit)
-        layout.addWidget(QLabel("Frequency list file (Hermit Dave .txt):"))
+        layout.addWidget(QLabel("Gender field (optional — target for noun gender) and language (ISO 639-1\ncode, e.g. \"de\" — used to look up the Word field on freedictionaryapi.com):"))
+        layout.addLayout(_side_by_side(self.gender_field_combo, self.gender_language_edit))
+        layout.addWidget(QLabel("Pronunciation field (optional — target for Forvo audio) and language\n(Forvo language code, e.g. \"de\"):"))
+        layout.addLayout(_side_by_side(self.audio_field_combo, self.audio_language_edit))
+        layout.addWidget(QLabel("Frequency list file (Hermit Dave .txt, or a .json array of words):"))
         layout.addLayout(path_row)
         layout.addWidget(buttons)
         self.setLayout(layout)
 
         if self.profile:
+            self.name_edit.setText(self.profile.get("name") or "")
             self.note_type_combo.setCurrentText(self.profile["note_type"])
             self._reload_fields(self.profile["note_type"])
             deck_id = self.profile.get("deck_id")
@@ -170,7 +186,7 @@ class ProfileEditDialog(QDialog):
         self.audio_field_combo.addItems(field_names)
 
     def _browse(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Select frequency list file", "", "Text files (*.txt);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, "Select frequency list file", "", "Frequency lists (*.txt *.json);;All files (*)")
         if path:
             self.path_edit.setText(path)
 
@@ -198,6 +214,7 @@ class ProfileEditDialog(QDialog):
             return
 
         result_profile = {
+            "name": self.name_edit.text().strip(),
             "note_type": self.note_type_combo.currentText(),
             "deck_id": self.deck_combo.currentData(),
             "word_field": self.word_field_combo.currentText(),
@@ -237,11 +254,6 @@ class SettingsDialog(QDialog):
 
         self.forvo_api_key_edit = QLineEdit(self.cfg["forvo_api_key"])
         self.forvo_api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        # Forvo's API terms require this attribution.
-        forvo_label = QLabel(
-            'Forvo API key (optional). <a href="https://forvo.com/">Pronunciations by Forvo</a>'
-        )
-        forvo_label.setOpenExternalLinks(True)
 
         self.overwrite_checkbox = QCheckBox("Overwrite existing field content when fetching")
         self.overwrite_checkbox.setChecked(self.cfg.get("overwrite_existing", False))
@@ -266,11 +278,24 @@ class SettingsDialog(QDialog):
         buttons.rejected.connect(self.reject)
 
         layout = QVBoxLayout()
-        layout.addWidget(QLabel("Pexels API key (primary image source):"))
+        # The providers' API terms ask for these links.
+        layout.addWidget(
+            _label_with_link(
+                "Pexels API key (primary image source). "
+                '<a href="https://www.pexels.com/">Photos provided by Pexels</a>'
+            )
+        )
         layout.addWidget(self.pexels_api_key_edit)
-        layout.addWidget(QLabel("Pixabay API key (fallback, used when Pexels finds nothing):"))
+        layout.addWidget(
+            _label_with_link(
+                "Pixabay API key (fallback, used when Pexels finds nothing). "
+                '<a href="https://pixabay.com/">Images from Pixabay</a>'
+            )
+        )
         layout.addWidget(self.pixabay_api_key_edit)
-        layout.addWidget(forvo_label)
+        layout.addWidget(
+            _label_with_link('Forvo API key (optional). <a href="https://forvo.com/">Pronunciations by Forvo</a>')
+        )
         layout.addWidget(self.forvo_api_key_edit)
         layout.addWidget(self.overwrite_checkbox)
         layout.addWidget(QLabel("Note Type profiles:"))

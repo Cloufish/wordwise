@@ -1,7 +1,7 @@
 import pytest
 from helpers import make_note
 
-from wordwise import profiles, scan
+from wordwise import misses, profiles, scan
 
 GERMAN = "Language Learning::German::GERMAN Sentence Mining"
 
@@ -95,7 +95,7 @@ def test_scan_respects_decks(col, profile, decks):
     add(col, decks["Language Learning::French"], **full)  # gender is off in this profile
     add(col, decks[f"{GERMAN} Extra"], **full)  # no profile covers it
     cfg = {"pexels_api_key": "k", "pixabay_api_key": "", "profiles": ps}
-    assert scan.find_incomplete_notes(col, cfg).note_ids == [german.id]
+    assert scan.find_incomplete_notes(col, cfg, misses.Misses()).note_ids == [german.id]
 
 
 def test_duplicate_scope(profile):
@@ -103,3 +103,18 @@ def test_duplicate_scope(profile):
     assert profiles.same_scope(a, scoped(profile, 5, "fr"))
     assert not profiles.same_scope(a, scoped(profile, None, "de"))
     assert profiles.same_scope(profile, scoped(profile, None, "de"))
+
+
+def test_messages_mention_the_profiles_name(col, profile, decks):
+    unnamed = scoped(profile, 12345, "de")
+    named = {**unnamed, "name": "German"}
+    problem = 'The deck chosen for note type "Test" no longer exists'
+    assert profiles.ProfileFinder(col, [unnamed, named]).problems == [problem, f'Profile "German": {problem}']
+
+
+def test_scan_names_the_profile_with_a_missing_field(col, profile, decks):
+    add(col, decks[GERMAN])
+    broken = {**profile, "name": "German", "image_field": "Renamed"}
+    cfg = {"pexels_api_key": "k", "pixabay_api_key": "", "profiles": [broken]}
+    problems = scan.find_incomplete_notes(col, cfg, misses.Misses()).problems
+    assert problems == ['Profile "German": Note type "Test" has no field "Renamed"']

@@ -15,10 +15,9 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Optional
 
-from . import net
+from . import net, storage
 
 API_BASE = "https://apifree.forvo.com"
 
@@ -27,8 +26,7 @@ API_BASE = "https://apifree.forvo.com"
 DAILY_LIMIT = 300
 _REQUESTS_PER_WORD = 2
 
-# Anki keeps an add-on's user_files folder when it updates the add-on.
-USAGE_FILE = Path(__file__).resolve().parent / "user_files" / "forvo_usage.json"
+_USAGE_FILE = "forvo_usage.json"
 
 
 def _now() -> datetime:
@@ -41,11 +39,8 @@ def _today() -> str:
 
 
 def _requests_used() -> int:
-    try:
-        usage = json.loads(USAGE_FILE.read_text(encoding="utf-8"))
-        return int(usage["used"]) if usage["day"] == _today() else 0
-    except (OSError, ValueError, KeyError, TypeError):
-        return 0
+    usage = storage.read(_USAGE_FILE, {})
+    return usage["used"] if usage.get("day") == _today() else 0
 
 
 def requests_left() -> int:
@@ -53,8 +48,7 @@ def requests_left() -> int:
 
 
 def _count_request() -> None:
-    USAGE_FILE.parent.mkdir(exist_ok=True)
-    USAGE_FILE.write_text(json.dumps({"day": _today(), "used": _requests_used() + 1}), encoding="utf-8")
+    storage.write(_USAGE_FILE, {"day": _today(), "used": _requests_used() + 1})
 
 
 @dataclass
@@ -62,6 +56,8 @@ class Pronunciation:
     audio: Optional[bytes] = None
     username: str = ""
     error: Optional[str] = None
+    # Forvo answered that nobody has pronounced the word yet.
+    not_found: bool = False
     # Forvo refused the request or our daily cap is reached: don't ask for more words.
     rejected: bool = False
 
@@ -116,18 +112,19 @@ def search_and_download(word: str, language_code: str, api_key: str) -> Pronunci
         return Pronunciation(error=f"unexpected error calling Forvo: {e!r}")
 
     items = data.get("items") if isinstance(data, dict) else None
-    if not items:
-        return Pronunciation(error=f"Forvo has no pronunciation of '{word}' ({language_code})")
-    audio_url = items[0].get("pathmp3")
-    if not audio_url:
-        return Pronunciation(error="Forvo result had no MP3 link")
+    if items == []:
+        return Pronunciation(error=f"Forvo has no pronunciation of '{word}' ({language_code})", not_found=True)
+    try:
+        audio_url, username = items[0]["pathmp3"], items[0].get("username")
+    except (TypeError, LookupError):
+        return Pronunciation(error="Forvo sent a reply that Wordwise doesn't understand")
 
     try:
         _count_request()
     except OSError as e:
         return Pronunciation(error=f"could not save the Forvo usage count: {e}", rejected=True)
     audio, error = net.download(audio_url, "pronunciation")
-    return Pronunciation(audio=audio, username=items[0].get("username") or "", error=error)
+    return Pronunciation(audio=audio, username=username or "", error=error)
 
 
 def save_to_media(col, word: str, pronunciation: Pronunciation) -> str:
