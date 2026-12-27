@@ -9,8 +9,10 @@ this API returns a uniform JSON shape for every language it covers:
 
 Gender shows up as one of the literal strings "masculine" / "feminine" / "neuter"
 inside a sense's "tags" array (verified live for German, French, and others while
-building this). Only the noun entry's own senses are scanned — not "forms" (which
+building this). Only the noun entries' own senses are scanned — not "forms" (which
 lists derived/related words like diminutives that can have a different gender).
+A word can have several noun entries with different genders, such as German "See"
+(der See: lake, die See: sea), so all of them are collected.
 
 The language is a free-text ISO 639-1/639-3 code (e.g. "de", "fr", "ja"), since
 this single implementation works the same way regardless of language — including
@@ -67,15 +69,16 @@ def lookup(word: str, language_code: str) -> Tuple[Optional[str], Optional[str],
     if not entries:
         return None, f"no dictionary entry found for '{word}' ({language_code})", True
 
-    noun_entry = next((e for e in entries if e.get("partOfSpeech") == "noun"), None)
-    if noun_entry is None:
+    noun_entries = [e for e in entries if e.get("partOfSpeech") == "noun"]
+    if not noun_entries:
         return None, f"'{word}' has a dictionary entry but isn't tagged as a noun ({language_code})", True
 
     values: List[str] = []
-    for sense in noun_entry.get("senses") or []:
-        for tag in sense.get("tags") or []:
-            if tag in _GENDER_TAGS and tag not in values:
-                values.append(tag)
+    for entry in noun_entries:
+        for sense in entry.get("senses") or []:
+            for tag in sense.get("tags") or []:
+                if tag in _GENDER_TAGS and tag not in values:
+                    values.append(tag)
 
     if not values:
         return None, f"found a noun entry for '{word}' but no gender tag was present ({language_code})", True

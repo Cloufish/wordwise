@@ -4,24 +4,68 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Collection, List, Optional
 
 from anki.notes import Note
 from anki.utils import strip_html
 
 from . import forvo, frequency, gender, images
+from .misses import Misses
+
+# What can be fetched. The target field of each is in the profile as "<name>_field".
+FREQUENCY, IMAGE, GENDER, AUDIO = TARGETS = ("frequency", "image", "gender", "audio")
 
 # What Anki's editor can leave behind in a field that looks empty.
 _INVISIBLE = re.compile(r"</?(?:br|div|p|span)\b[^>]*>|&nbsp;|\s", re.IGNORECASE)
+
+_LINE_BREAK = re.compile(
+    r"</?(?:br|div|p|[uod]l|li|dt|dd|table|tr|td|th|h[1-6]|hr|blockquote)\b[^>]*>", re.IGNORECASE
+)
+
+# Parts of a dictionary entry: "1." or "[1]" (but not "1.5"), a bullet, "(countable)".
+_FIRST_ITEM = re.compile(r"[(\[]?1[.)\]](?!\d)")
+_ITEM_MARKER = re.compile(r"^(?:[(\[]?\d{1,2}[.)\]](?!\d)|[•·*–-])\s*")
+_LABELS = re.compile(r"^(?:(?:\([^()]*\)|\[[^\[\]]*\])\s*)+")
+_PARTS_OF_SPEECH = {
+    "noun", "proper noun", "pronoun", "verb", "adjective", "adverb", "preposition", "conjunction", "interjection",
+    "determiner", "article", "numeral", "particle", "phrase", "n", "v", "adj", "adv", "prep", "conj",
+}  # fmt: skip
 
 
 def is_blank(value: str) -> bool:
     return not _INVISIBLE.sub("", value)
 
 
+def _lines(value: str) -> List[str]:
+    """The visible lines of a field, without formatting."""
+    text = strip_html(_LINE_BREAK.sub("\n", value))
+    return [" ".join(line.split()) for line in text.splitlines() if line.strip()]
+
+
 def plain_text(value: str) -> str:
     """Field content without formatting: "<b>Haus</b>&nbsp;" -> "Haus"."""
-    return strip_html(value).strip()
+    return " ".join(_lines(value))
+
+
+def first_meaning(definition: str) -> str:
+    """The first meaning in a dictionary entry: "Noun<br>1. (countable) house; home" -> "house"."""
+    lines = _lines(definition)
+    # Headings, grammar and pronunciation can come before a numbered list of meanings.
+    start = next((i for i, line in enumerate(lines) if _FIRST_ITEM.match(line)), 0)
+    lines = lines[start:]
+    for i, line in enumerate(lines):
+        is_heading = line.lower().rstrip(".:") in _PARTS_OF_SPEECH and i + 1 < len(lines)
+        meaning = _LABELS.sub("", _ITEM_MARKER.sub("", line)).split(";")[0].strip()
+        if meaning and not is_heading:
+            return meaning
+    return ""
+
+
+def image_query(note, profile: dict) -> str:
+    """What to search images for: the first meaning in the search field, or else the word."""
+    search_field = profile.get("image_search_field")
+    meaning = first_meaning(note[search_field]) if search_field else ""
+    return meaning or plain_text(note[profile["word_field"]])
 
 
 def missing_fields(profile: dict, field_names) -> List[str]:
@@ -53,41 +97,51 @@ def field_conflict(profile: dict) -> Optional[str]:
 
 @dataclass
 class FetchResult:
-    word: str = ""
-    image_query: str = ""
     skipped_no_word: bool = False
     frequency_set: bool = False
-    frequency_skipped_existing: bool = False
     frequency_not_found: bool = False
     image_set: bool = False
-    image_skipped_existing: bool = False
     image_not_found: bool = False
     image_error: Optional[str] = None
+    image_postponed: bool = False
+    image_refused_by: List[str] = field(default_factory=list)
     gender_set: bool = False
-    gender_skipped_existing: bool = False
     gender_not_found: bool = False
     gender_error: Optional[str] = None
     gender_cleared: bool = False
     audio_set: bool = False
-    audio_skipped_existing: bool = False
     audio_not_found: bool = False
     audio_error: Optional[str] = None
     audio_rejected: bool = False
     missing_fields: List[str] = field(default_factory=list)
 
 
+def miss_key(target: str, profile: dict, cfg: dict, word: str, query: str) -> Optional[str]:
+    """Names an online lookup, so that one without a result can be remembered."""
+    if target == IMAGE:
+        providers = "+".join(name for name in ("pexels", "pixabay") if cfg[f"{name}_api_key"])
+        return f"image:{providers}:{query}"
+    if target == GENDER:
+        return f"gender:{profile.get('gender_language') or gender.DEFAULT_LANGUAGE}:{word}"
+    if target == AUDIO:
+        return f"audio:{profile.get('audio_language') or ''}:{word}"
+    return None
+
+
 def fetch_for_note(
     col,
     note: Note,
     profile: dict,
-    pexels_api_key: str,
-    pixabay_api_key: str,
+    cfg: dict,
+    misses: Misses,
     overwrite: bool = False,
-    forvo_api_key: Optional[str] = "",
+    targets: Collection[str] = TARGETS,
+    postpone_images: bool = False,
 ) -> FetchResult:
-    """Fill the note's fields in memory; the caller saves the note.
+    """Look up the given targets and fill the note's fields in memory; the caller saves the note.
 
-    Pass forvo_api_key=None to leave pronunciations out of this fetch.
+    With postpone_images, an image that Pexels' hourly limit doesn't allow yet is left
+    for later. Otherwise Pixabay is asked instead, which is only fine for single notes.
     """
     result = FetchResult()
 
@@ -96,71 +150,71 @@ def fetch_for_note(
         return result
 
     word = plain_text(note[profile["word_field"]])
-    result.word = word
     if not word:
         result.skipped_no_word = True
         return result
 
-    freq_field = profile["frequency_field"]
-    if not is_blank(note[freq_field]) and not overwrite:
-        result.frequency_skipped_existing = True
-    else:
-        freq_value = frequency.lookup(word, profile["frequency_list_path"])
-        if freq_value is not None:
-            note[freq_field] = freq_value
+    query = image_query(note, profile)
+    keys = {target: miss_key(target, profile, cfg, word, query) for target in TARGETS}
+
+    def is_due(target: str) -> bool:
+        name = profile.get(f"{target}_field")
+        if target not in targets or not name:
+            return False
+        return (overwrite or is_blank(note[name])) and not misses.is_known(keys[target])
+
+    if is_due(FREQUENCY):
+        rank = frequency.lookup(word, profile["frequency_list_path"])
+        if rank is not None:
+            note[profile["frequency_field"]] = rank
             result.frequency_set = True
         else:
             result.frequency_not_found = True
 
-    image_field = profile["image_field"]
-    if not is_blank(note[image_field]) and not overwrite:
-        result.image_skipped_existing = True
-    else:
-        image_search_field = profile.get("image_search_field") or ""
-        image_query = word
-        if image_search_field:
-            image_query = plain_text(note[image_search_field]) or word
-        result.image_query = image_query
-
-        image_bytes, error = images.search_and_download(image_query, pexels_api_key, pixabay_api_key)
-        if image_bytes:
-            filename = images.save_to_media(col, image_query, image_bytes)
-            note[image_field] = f'<img src="{filename}">'
+    if is_due(IMAGE) and postpone_images and cfg["pexels_api_key"] and images.pexels_wait() > 0:
+        result.image_postponed = True
+    elif is_due(IMAGE):
+        image = images.search_and_download(query, cfg["pexels_api_key"], cfg["pixabay_api_key"])
+        result.image_error = image.error
+        result.image_refused_by = image.refused_by
+        if image.data:
+            filename = images.save_to_media(col, query, image.data)
+            note[profile["image_field"]] = f'<img src="{filename}">'
             result.image_set = True
+            misses.forget(keys[IMAGE])
         else:
             result.image_not_found = True
-            result.image_error = error
+            if image.not_found:
+                misses.add(keys[IMAGE])
 
-    gender_field = profile.get("gender_field") or ""
-    if gender_field:
-        if not is_blank(note[gender_field]) and not overwrite:
-            result.gender_skipped_existing = True
+    if is_due(GENDER):
+        gender_field = profile["gender_field"]
+        value, error, answered = gender.lookup(word, profile.get("gender_language") or gender.DEFAULT_LANGUAGE)
+        if value:
+            note[gender_field] = value
+            result.gender_set = True
+            misses.forget(keys[GENDER])
         else:
-            language_code = profile.get("gender_language") or gender.DEFAULT_LANGUAGE
-            gender_value, gender_err, answered = gender.lookup(word, language_code)
-            if gender_value:
-                note[gender_field] = gender_value
-                result.gender_set = True
-            else:
-                if answered and note[gender_field] != "":
+            result.gender_not_found = True
+            result.gender_error = error
+            if answered:
+                misses.add(keys[GENDER])
+                if note[gender_field] != "":
                     note[gender_field] = ""
                     result.gender_cleared = True
-                result.gender_not_found = True
-                result.gender_error = gender_err
 
-    audio_field = profile.get("audio_field") or ""
-    if audio_field and forvo_api_key is not None:
-        if not is_blank(note[audio_field]) and not overwrite:
-            result.audio_skipped_existing = True
+    if is_due(AUDIO):
+        pronunciation = forvo.search_and_download(word, profile.get("audio_language") or "", cfg["forvo_api_key"])
+        if pronunciation.audio:
+            filename = forvo.save_to_media(col, word, pronunciation)
+            note[profile["audio_field"]] = f"[sound:{filename}]"
+            result.audio_set = True
+            misses.forget(keys[AUDIO])
         else:
-            pronunciation = forvo.search_and_download(word, profile.get("audio_language") or "", forvo_api_key)
-            if pronunciation.audio:
-                filename = forvo.save_to_media(col, word, pronunciation)
-                note[audio_field] = f"[sound:{filename}]"
-                result.audio_set = True
-            else:
-                result.audio_not_found = True
-                result.audio_error = pronunciation.error
-                result.audio_rejected = pronunciation.rejected
+            result.audio_not_found = True
+            result.audio_error = pronunciation.error
+            result.audio_rejected = pronunciation.rejected
+            if pronunciation.not_found:
+                misses.add(keys[AUDIO])
 
     return result

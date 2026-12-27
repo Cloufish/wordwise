@@ -13,6 +13,11 @@ def same_scope(a: dict, b: dict) -> bool:
     return a["note_type"] == b["note_type"] and (a.get("deck_id") or None) == (b.get("deck_id") or None)
 
 
+def about(profile: dict, problem: str) -> str:
+    """The problem, along with the name of the profile it's about if that has one."""
+    return f'Profile "{profile["name"]}": {problem}' if profile.get("name") else problem
+
+
 def home_decks_by_note(col, notetype_id: int) -> Dict[int, Set[int]]:
     rows = col.db.all(
         f"select nid, {_HOME_DECK} from cards where nid in (select id from notes where mid = ?)", notetype_id
@@ -43,7 +48,8 @@ class ProfileFinder:
                 continue
             name = col.decks.name_if_exists(deck_id)
             if name is None:
-                self.problems.append(f'The deck chosen for note type "{profile["note_type"]}" no longer exists')
+                problem = f'The deck chosen for note type "{profile["note_type"]}" no longer exists'
+                self.problems.append(about(profile, problem))
                 continue
             self._scopes.append((name.count("::"), set(col.decks.deck_and_child_ids(deck_id)), profile))
         self._scopes.sort(key=lambda scope: -scope[0])

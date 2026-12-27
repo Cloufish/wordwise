@@ -8,6 +8,7 @@ from aqt.operations import QueryOp
 from aqt.utils import showWarning, tooltip
 
 from . import config_schema, fetcher, profiles
+from .misses import Misses
 
 
 def _on_success(editor: Editor, result: fetcher.FetchResult) -> None:
@@ -62,15 +63,7 @@ def _fetch_current_note(editor: Editor) -> None:
     overwrite = cfg.get("overwrite_existing", False)
     QueryOp(
         parent=editor.parentWindow,
-        op=lambda col: fetcher.fetch_for_note(
-            col,
-            note,
-            profile,
-            cfg["pexels_api_key"],
-            cfg["pixabay_api_key"],
-            overwrite=overwrite,
-            forvo_api_key=cfg["forvo_api_key"],
-        ),
+        op=lambda col: fetcher.fetch_for_note(col, note, profile, cfg, Misses(search_again=True), overwrite),
         success=lambda result: _on_success(editor, result),
     ).with_progress("Wordwise: fetching…").run_in_background()
 

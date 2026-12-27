@@ -4,15 +4,15 @@ import urllib.error
 from datetime import datetime, timezone
 
 import pytest
-from helpers import make_note
+from helpers import CFG, make_note
 
-from wordwise import fetcher, forvo, net, scan
+from wordwise import fetcher, forvo, misses, net, scan, storage
 
 ITEM = {"id": 1, "word": "Haus", "username": "Anna B", "pathmp3": "https://audio.example/haus.mp3"}
 
 
 @pytest.fixture
-def forvo_api(monkeypatch, tmp_path):
+def forvo_api(monkeypatch):
     """Fake Forvo: set state["search"] / state["mp3"] to a value, or an exception to raise."""
     state = {"search": {"attributes": {"total": 1}, "items": [ITEM]}, "mp3": b"mp3 data", "urls": []}
 
@@ -25,7 +25,6 @@ def forvo_api(monkeypatch, tmp_path):
         return io.BytesIO(response if isinstance(response, bytes) else json.dumps(response).encode())
 
     monkeypatch.setattr(net, "open_url", open_url)
-    monkeypatch.setattr(forvo, "USAGE_FILE", tmp_path / "user_files" / "forvo_usage.json")
     return state
 
 
@@ -39,7 +38,8 @@ def rejected(message="Limit/day reached."):
 
 
 def fetch(col, note, profile, key="secret", **kwargs):
-    return fetcher.fetch_for_note(col, note, profile, "key", "", forvo_api_key=key, **kwargs)
+    cfg = {**CFG, "forvo_api_key": key}
+    return fetcher.fetch_for_note(col, note, profile, cfg, misses.Misses(), **kwargs)
 
 
 def test_saves_audio_and_writes_sound_tag(col, audio_profile, forvo_api):
@@ -60,13 +60,20 @@ def test_request_asks_for_best_rated_and_escapes_values(forvo_api):
     assert "/order/rate-desc/limit/1" in url
 
 
-@pytest.mark.parametrize("empty", [{"attributes": {"total": 0}, "items": []}, []])
-def test_no_pronunciation_is_reported_and_keeps_existing(col, audio_profile, forvo_api, empty):
-    forvo_api["search"] = empty
+def test_no_pronunciation_is_reported_and_keeps_existing(col, audio_profile, forvo_api):
+    forvo_api["search"] = {"attributes": {"total": 0}, "items": []}
     note = make_note(col, Word="Haus", Audio="[sound:mine.mp3]")
     result = fetch(col, note, audio_profile, overwrite=True)
     assert result.audio_not_found and not result.audio_rejected
     assert note["Audio"] == "[sound:mine.mp3]"
+
+
+@pytest.mark.parametrize("reply, not_found", [({"items": []}, True), ([], False), ({"results": []}, False)])
+def test_only_an_explicitly_empty_reply_means_no_pronunciation(forvo_api, reply, not_found):
+    forvo_api["search"] = reply
+    result = forvo.search_and_download("Haus", "de", "k")
+    assert result.audio is None and result.error
+    assert result.not_found == not_found
 
 
 def test_rejection_shows_forvos_message_without_the_key(col, audio_profile, forvo_api):
@@ -89,9 +96,9 @@ def test_network_error_leaves_field_blank(col, audio_profile, forvo_api, part):
 def test_makes_no_request_when_filled_disabled_or_paused(col, audio_profile, forvo_api):
     fetch(col, make_note(col, Word="Haus", Audio="[sound:mine.mp3]"), audio_profile)
     fetch(col, make_note(col, Word="Haus"), {**audio_profile, "audio_field": ""})
-    paused = fetch(col, make_note(col, Word="Haus"), audio_profile, key=None)
+    paused = fetch(col, make_note(col, Word="Haus"), audio_profile, targets={fetcher.FREQUENCY})
     assert forvo_api["urls"] == []
-    assert not paused.audio_not_found
+    assert not paused.audio_not_found and paused.frequency_set
 
 
 def test_missing_key_is_reported(col, audio_profile, forvo_api):
@@ -104,7 +111,7 @@ def test_missing_key_is_reported(col, audio_profile, forvo_api):
 def test_scan_counts_blank_audio_only_with_a_key(col, audio_profile, key, found):
     col.add_note(make_note(col, Word="Haus", Frequency="1", Image="x"), 1)
     cfg = {"pexels_api_key": "k", "pixabay_api_key": "", "forvo_api_key": key, "profiles": [audio_profile]}
-    result = scan.find_incomplete_notes(col, cfg)
+    result = scan.find_incomplete_notes(col, cfg, misses.Misses())
     assert (len(result.note_ids), result.audio_lookups) == (found, found)
 
 
@@ -151,15 +158,15 @@ def test_count_resets_when_forvos_does(forvo_api, monkeypatch):
 
 
 def test_damaged_usage_file_is_replaced(forvo_api):
-    forvo.USAGE_FILE.parent.mkdir()
-    forvo.USAGE_FILE.write_text("{broken")
+    storage.FOLDER.mkdir()
+    (storage.FOLDER / "forvo_usage.json").write_text("{broken")
     assert forvo.search_and_download("Haus", "de", "k").audio
     assert forvo.requests_left() == 298
 
 
 def test_makes_no_request_if_usage_cannot_be_saved(forvo_api, monkeypatch, tmp_path):
     (tmp_path / "blocked").write_text("")
-    monkeypatch.setattr(forvo, "USAGE_FILE", tmp_path / "blocked" / "usage.json")
+    monkeypatch.setattr(storage, "FOLDER", tmp_path / "blocked" / "user_files")
     result = forvo.search_and_download("Haus", "de", "k")
     assert result.rejected and "usage" in result.error
     assert forvo_api["urls"] == []

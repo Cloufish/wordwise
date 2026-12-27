@@ -10,6 +10,8 @@ from . import gender
 
 
 class Profile(TypedDict):
+    # Optional: shown in the settings and in messages, to tell profiles apart.
+    name: str
     note_type: str
     # Optional: ID of the deck this profile is limited to, including its sub-decks.
     # None means all decks. An ID rather than a name, so renaming is harmless.
@@ -59,6 +61,7 @@ def get_config() -> Config:
     cfg.setdefault("profiles", [])
     cfg.setdefault("overwrite_existing", False)
     for profile in cfg["profiles"]:
+        profile.setdefault("name", "")
         profile.setdefault("deck_id", None)
         profile.setdefault("image_search_field", "")
         profile.setdefault("gender_field", "")

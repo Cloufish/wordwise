@@ -3,20 +3,43 @@
 from __future__ import annotations
 
 import json
+import math
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Optional, Tuple
+from dataclasses import dataclass, field
+from typing import List, Optional, Tuple
 
-from . import net
+from . import net, storage
 
 PEXELS_SEARCH_URL = "https://api.pexels.com/v1/search"
 PIXABAY_SEARCH_URL = "https://pixabay.com/api/"
 
+# Pexels allows 200 searches an hour, and ends API access for "attempting to work
+# around the rate limit" (https://www.pexels.com/api/documentation/). It doesn't say
+# when its hour starts, so we stay below the limit in any 60 minutes, with a margin.
+PEXELS_HOURLY_LIMIT = 180
+
 # Pixabay rejects per_page below 3, even though we only use the first result.
 _PIXABAY_MIN_PER_PAGE = 3
+# Pixabay also rejects longer searches. Pexels documents no maximum.
+_MAX_QUERY_LENGTH = 100
+
+# The key is wrong or blocked, or there were too many requests.
+_REFUSED = (401, 403, 429)
+
+
+@dataclass
+class ImageResult:
+    data: Optional[bytes] = None
+    # Why a provider had no image. Also set if the other one did.
+    error: Optional[str] = None
+    # Every provider asked answered that it has no such image.
+    not_found: bool = False
+    # Providers ("pexels", "pixabay") that shouldn't be asked again for now.
+    refused_by: List[str] = field(default_factory=list)
 
 
 class _RateLimiter:
@@ -35,63 +58,115 @@ class _RateLimiter:
             self._last_at = time.monotonic()
 
 
-# Pexels' free tier is rate-limited to 200 requests/hour (per its docs). It's the
-# primary/common-case provider, so this is the throttle that matters most.
-PEXELS_SECONDS_PER_REQUEST = 3600 / 200
-_pexels_rate_limiter = _RateLimiter(PEXELS_SECONDS_PER_REQUEST)
+class _HourlyLimit:
+    """Counts requests in the last 60 minutes, also across restarts of Anki."""
+
+    def __init__(self, limit: int, file_name: str):
+        self._limit = limit
+        self._file_name = file_name
+        self._times: Optional[List[float]] = None
+
+    def _recent(self) -> List[float]:
+        if self._times is None:
+            self._times = storage.read(self._file_name, [])
+        now = time.time()
+        self._times = [t for t in self._times if now - 3600 < t <= now]
+        return self._times
+
+    def seconds_until(self, requests: int) -> float:
+        now = time.time()
+        times = list(self._recent())
+        for _ in range(requests):
+            times.append(max(now, times[-self._limit] + 3600) if len(times) >= self._limit else now)
+        return times[-1] - now
+
+    def count(self) -> None:
+        self._recent().append(time.time())
+        try:
+            storage.write(self._file_name, self._times)
+        except OSError:
+            pass  # The limit still holds until Anki is closed.
+
+
+_pexels_limit = _HourlyLimit(PEXELS_HOURLY_LIMIT, "pexels_searches.json")
+_pexels_rate_limiter = _RateLimiter(1.0)
 
 # Pixabay allows up to 100 requests per 60 seconds per key; paced conservatively to
-# ~1/second. It's only hit as a fallback when Pexels finds nothing, so this matters
-# far less in practice. Only each provider's search endpoint is rate-limited (per
-# their docs) — the CDN image download afterwards isn't, so it isn't throttled.
+# ~1/second. It's only a fallback for when Pexels finds nothing: it asks not to get
+# "lots of automated queries" (https://pixabay.com/api/docs/). Only each provider's
+# search endpoint is rate-limited (per their docs) — the CDN image download
+# afterwards isn't, so it isn't throttled.
 _pixabay_rate_limiter = _RateLimiter(1.0)
 
 
-def _search_pexels(word: str, api_key: str) -> Tuple[Optional[bytes], Optional[str]]:
-    if not api_key:
-        return None, "no Pexels API key configured"
+def pexels_wait(searches: int = 1) -> float:
+    """Seconds until the hourly limit allows this many more Pexels searches."""
+    return _pexels_limit.seconds_until(searches)
 
-    query = urllib.parse.urlencode({"query": word, "per_page": 1, "orientation": "landscape"})
-    request = urllib.request.Request(
-        f"{PEXELS_SEARCH_URL}?{query}",
-        headers={"Authorization": api_key, "User-Agent": net.USER_AGENT},
-    )
-    _pexels_rate_limiter.wait()
+
+def _ask(provider: str, request: urllib.request.Request) -> Tuple[dict, Optional[ImageResult]]:
+    """Return the provider's reply, or else a result saying what went wrong."""
+    name = provider.capitalize()
     try:
         with net.open_url(request) as response:
-            data = json.loads(response.read().decode("utf-8"))
+            return json.loads(response.read().decode("utf-8")), None
     except urllib.error.HTTPError as e:
         body = ""
         try:
             body = e.read().decode("utf-8", errors="replace")[:200]
         except Exception:
             pass
-        return None, f"Pexels search HTTP {e.code}: {body or e.reason}"
+        refused_by = [provider] if e.code in _REFUSED else []
+        return {}, ImageResult(error=f"{name} search HTTP {e.code}: {body or e.reason}", refused_by=refused_by)
     except urllib.error.URLError as e:
-        return None, f"network error reaching Pexels: {e.reason}"
+        return {}, ImageResult(error=f"network error reaching {name}: {e.reason}")
     except Exception as e:
-        return None, f"unexpected error calling Pexels: {e!r}"
+        return {}, ImageResult(error=f"unexpected error calling {name}: {e!r}")
 
-    photos = data.get("photos") or []
+
+def _download(image_url: str) -> ImageResult:
+    data, error = net.download(image_url, "image")
+    return ImageResult(data=data, error=error)
+
+
+def _search_pexels(query: str, api_key: str) -> ImageResult:
+    if not api_key:
+        return ImageResult(error="no Pexels API key configured")
+    wait = pexels_wait()
+    if wait > 0:
+        minutes = math.ceil(wait / 60)
+        return ImageResult(error=f"limit of {PEXELS_HOURLY_LIMIT} searches an hour reached, try again in {minutes} min")
+
+    parameters = urllib.parse.urlencode({"query": query, "per_page": 1, "orientation": "landscape"})
+    request = urllib.request.Request(
+        f"{PEXELS_SEARCH_URL}?{parameters}",
+        headers={"Authorization": api_key, "User-Agent": net.USER_AGENT},
+    )
+    _pexels_rate_limiter.wait()
+    _pexels_limit.count()
+    data, failure = _ask("pexels", request)
+    if failure:
+        return failure
+
+    photos = data.get("photos")
     if not photos:
-        return None, "Pexels returned no results for this word"
+        return ImageResult(error="Pexels returned no results for this word", not_found=photos == [])
 
     src = photos[0].get("src", {})
     image_url = src.get("medium") or src.get("small") or src.get("original")
     if not image_url:
-        return None, "Pexels result had no usable image URL"
+        return ImageResult(error="Pexels result had no usable image URL")
+    return _download(image_url)
 
-    return net.download(image_url, "image")
 
-
-def _search_pixabay(word: str, api_key: str) -> Tuple[Optional[bytes], Optional[str]]:
+def _search_pixabay(query: str, api_key: str) -> ImageResult:
     if not api_key:
-        return None, "no Pixabay API key configured"
+        return ImageResult(error="no Pixabay API key configured")
 
-    query = urllib.parse.urlencode(
+    parameters = urllib.parse.urlencode(
         {
             "key": api_key,
-            "q": word,
+            "q": query,
             "image_type": "photo",
             "orientation": "horizontal",
             "safesearch": "true",
@@ -99,61 +174,62 @@ def _search_pixabay(word: str, api_key: str) -> Tuple[Optional[bytes], Optional[
         }
     )
     request = urllib.request.Request(
-        f"{PIXABAY_SEARCH_URL}?{query}",
+        f"{PIXABAY_SEARCH_URL}?{parameters}",
         headers={"User-Agent": net.USER_AGENT},
     )
     _pixabay_rate_limiter.wait()
-    try:
-        with net.open_url(request) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        body = ""
-        try:
-            body = e.read().decode("utf-8", errors="replace")[:200]
-        except Exception:
-            pass
-        return None, f"Pixabay search HTTP {e.code}: {body or e.reason}"
-    except urllib.error.URLError as e:
-        return None, f"network error reaching Pixabay: {e.reason}"
-    except Exception as e:
-        return None, f"unexpected error calling Pixabay: {e!r}"
+    data, failure = _ask("pixabay", request)
+    if failure:
+        return failure
 
-    hits = data.get("hits") or []
+    hits = data.get("hits")
     if not hits:
-        return None, "Pixabay returned no results for this word"
+        return ImageResult(error="Pixabay returned no results for this word", not_found=hits == [])
 
     image_url = hits[0].get("webformatURL") or hits[0].get("largeImageURL")
     if not image_url:
-        return None, "Pixabay result had no usable image URL"
+        return ImageResult(error="Pixabay result had no usable image URL")
+    return _download(image_url)
 
-    return net.download(image_url, "image")
+
+def _shorten(query: str) -> str:
+    if len(query) <= _MAX_QUERY_LENGTH:
+        return query
+    # Cut between words, unless there are none (as in Japanese).
+    return query[: _MAX_QUERY_LENGTH + 1].rsplit(" ", 1)[0][:_MAX_QUERY_LENGTH]
 
 
-def search_and_download(word: str, pexels_api_key: str, pixabay_api_key: str) -> Tuple[Optional[bytes], Optional[str]]:
-    """Search for an image of `word`: Pexels first, Pixabay as a fallback if Pexels
-    finds nothing (missing key, no results, or a request error).
+def search_and_download(query: str, pexels_api_key: str, pixabay_api_key: str) -> ImageResult:
+    """Search for an image: Pexels first, Pixabay as a fallback if Pexels finds
+    nothing (missing key, limit reached, no results, or a request error).
 
-    Returns (image_bytes, error_reason). On success error_reason is None. On
-    failure of both providers, image_bytes is None and error_reason describes
-    why each one failed, so failures are never silent.
+    If neither has one, the result's error describes why each one failed, so
+    failures are never silent.
 
     Note: both providers' terms require downloading images before use rather
     than hotlinking their URLs — this function already does that (the caller
     embeds the returned bytes into the collection's media folder via
     save_to_media).
     """
-    if not word:
-        return None, "no word to search for"
+    query = _shorten(query)
+    if not query:
+        return ImageResult(error="no word to search for")
 
-    image_bytes, pexels_error = _search_pexels(word, pexels_api_key)
-    if image_bytes:
-        return image_bytes, None
+    pexels = _search_pexels(query, pexels_api_key)
+    if pexels.data:
+        return pexels
+    pixabay = _search_pixabay(query, pixabay_api_key)
 
-    image_bytes, pixabay_error = _search_pixabay(word, pixabay_api_key)
-    if image_bytes:
-        return image_bytes, None
-
-    return None, f"Pexels: {pexels_error}; Pixabay fallback: {pixabay_error}"
+    errors = [f"Pexels: {pexels.error}"]
+    if pixabay.error:
+        errors.append(f"Pixabay fallback: {pixabay.error}")
+    asked = [result for result, key in ((pexels, pexels_api_key), (pixabay, pixabay_api_key)) if key]
+    return ImageResult(
+        data=pixabay.data,
+        error="; ".join(errors),
+        not_found=bool(asked) and all(result.not_found for result in asked),
+        refused_by=pexels.refused_by + pixabay.refused_by,
+    )
 
 
 def save_to_media(col, word: str, image_bytes: bytes) -> str:

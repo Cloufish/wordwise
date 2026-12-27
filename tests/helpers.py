@@ -1,4 +1,5 @@
-FIELDS = ("Word", "Frequency", "Image", "Gender", "Audio")
+FIELDS = ("Word", "Frequency", "Image", "Gender", "Audio", "Definition")
+CFG = {"pexels_api_key": "key", "pixabay_api_key": "", "forvo_api_key": ""}
 
 
 def make_note(col, **values):
