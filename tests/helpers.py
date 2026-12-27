@@ -1,4 +1,4 @@
-FIELDS = ("Word", "Frequency", "Image", "Gender")
+FIELDS = ("Word", "Frequency", "Image", "Gender", "Audio")
 
 
 def make_note(col, **values):

@@ -47,19 +47,6 @@ _pexels_rate_limiter = _RateLimiter(PEXELS_SECONDS_PER_REQUEST)
 _pixabay_rate_limiter = _RateLimiter(1.0)
 
 
-def _download(image_url: str) -> Tuple[Optional[bytes], Optional[str]]:
-    try:
-        request = urllib.request.Request(image_url, headers={"User-Agent": net.USER_AGENT})
-        with net.open_url(request) as response:
-            return response.read(), None
-    except urllib.error.HTTPError as e:
-        return None, f"image download HTTP {e.code}: {e.reason}"
-    except urllib.error.URLError as e:
-        return None, f"network error downloading image: {e.reason}"
-    except Exception as e:
-        return None, f"unexpected error downloading image: {e!r}"
-
-
 def _search_pexels(word: str, api_key: str) -> Tuple[Optional[bytes], Optional[str]]:
     if not api_key:
         return None, "no Pexels API key configured"
@@ -94,7 +81,7 @@ def _search_pexels(word: str, api_key: str) -> Tuple[Optional[bytes], Optional[s
     if not image_url:
         return None, "Pexels result had no usable image URL"
 
-    return _download(image_url)
+    return net.download(image_url, "image")
 
 
 def _search_pixabay(word: str, api_key: str) -> Tuple[Optional[bytes], Optional[str]]:
@@ -139,7 +126,7 @@ def _search_pixabay(word: str, api_key: str) -> Tuple[Optional[bytes], Optional[
     if not image_url:
         return None, "Pixabay result had no usable image URL"
 
-    return _download(image_url)
+    return net.download(image_url, "image")
 
 
 def search_and_download(word: str, pexels_api_key: str, pixabay_api_key: str) -> Tuple[Optional[bytes], Optional[str]]:

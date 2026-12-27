@@ -30,8 +30,10 @@ def _on_success(editor: Editor, result: fetcher.FetchResult) -> None:
         parts.append("image set")
     if result.gender_set:
         parts.append("gender set")
+    if result.audio_set:
+        parts.append("pronunciation set")
     if not parts:
-        errors = [e for e in (result.image_error, result.gender_error) if e]
+        errors = [e for e in (result.image_error, result.gender_error, result.audio_error) if e]
         if errors:
             parts.append("failed (" + "; ".join(errors) + ")")
         else:
@@ -58,10 +60,16 @@ def _fetch_current_note(editor: Editor) -> None:
     QueryOp(
         parent=editor.parentWindow,
         op=lambda col: fetcher.fetch_for_note(
-            col, note, profile, cfg["pexels_api_key"], cfg["pixabay_api_key"], overwrite=overwrite
+            col,
+            note,
+            profile,
+            cfg["pexels_api_key"],
+            cfg["pixabay_api_key"],
+            overwrite=overwrite,
+            forvo_api_key=cfg["forvo_api_key"],
         ),
         success=lambda result: _on_success(editor, result),
-    ).with_progress("Wordwise: fetching frequency, image & gender…").run_in_background()
+    ).with_progress("Wordwise: fetching…").run_in_background()
 
 
 def _on_editor_did_init_buttons(buttons: list, editor: Editor) -> None:
@@ -69,7 +77,7 @@ def _on_editor_did_init_buttons(buttons: list, editor: Editor) -> None:
         icon=None,
         cmd="wordwise_fetch",
         func=_fetch_current_note,
-        tip="Wordwise: Fetch Frequency, Image & Gender",
+        tip="Wordwise: Fetch Frequency, Image, Gender & Pronunciation",
         label="WW",
     )
     buttons.append(button)

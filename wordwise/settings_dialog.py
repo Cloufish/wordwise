@@ -26,6 +26,7 @@ from . import config_schema, fetcher, gender
 
 _SAME_AS_WORD_FIELD = "(same as Word field)"
 _NO_GENDER = "(none — don't fetch gender)"
+_NO_AUDIO = "(none — don't fetch pronunciation)"
 
 
 def _profile_label(profile: dict) -> str:
@@ -41,6 +42,8 @@ def _profile_label(profile: dict) -> str:
     if gender_field:
         language_code = profile.get("gender_language") or gender.DEFAULT_LANGUAGE
         label += f", gender: {gender_field} [{language_code}]"
+    if profile.get("audio_field"):
+        label += f', pronunciation: {profile["audio_field"]} [{profile.get("audio_language", "")}]'
     return label + ")"
 
 
@@ -59,9 +62,13 @@ class ProfileEditDialog(QDialog):
         self.image_field_combo = QComboBox()
         self.image_search_field_combo = QComboBox()
         self.gender_field_combo = QComboBox()
+        self.audio_field_combo = QComboBox()
 
         self.gender_language_edit = QLineEdit()
         self.gender_language_edit.setPlaceholderText("e.g. de, fr, es, ja, ru…")
+
+        self.audio_language_edit = QLineEdit()
+        self.audio_language_edit.setPlaceholderText("e.g. de, fr, es, ja, ru…")
 
         self.path_edit = QLineEdit()
         browse_btn = QPushButton("Browse…")
@@ -89,6 +96,10 @@ class ProfileEditDialog(QDialog):
         layout.addWidget(self.gender_field_combo)
         layout.addWidget(QLabel("Gender language (ISO 639-1 code, e.g. \"de\" — used to look up the\nWord field on freedictionaryapi.com):"))
         layout.addWidget(self.gender_language_edit)
+        layout.addWidget(QLabel("Pronunciation field (optional — target field for Forvo audio):"))
+        layout.addWidget(self.audio_field_combo)
+        layout.addWidget(QLabel("Pronunciation language (Forvo language code, e.g. \"de\"):"))
+        layout.addWidget(self.audio_language_edit)
         layout.addWidget(QLabel("Frequency list file (Hermit Dave .txt):"))
         layout.addLayout(path_row)
         layout.addWidget(buttons)
@@ -105,6 +116,8 @@ class ProfileEditDialog(QDialog):
             )
             self.gender_field_combo.setCurrentText(self.profile.get("gender_field") or _NO_GENDER)
             self.gender_language_edit.setText(self.profile.get("gender_language") or gender.DEFAULT_LANGUAGE)
+            self.audio_field_combo.setCurrentText(self.profile.get("audio_field") or _NO_AUDIO)
+            self.audio_language_edit.setText(self.profile.get("audio_language") or "")
             self.path_edit.setText(self.profile["frequency_list_path"])
         else:
             self.gender_language_edit.setText(gender.DEFAULT_LANGUAGE)
@@ -118,10 +131,12 @@ class ProfileEditDialog(QDialog):
             self.image_field_combo,
             self.image_search_field_combo,
             self.gender_field_combo,
+            self.audio_field_combo,
         ):
             combo.clear()
         self.image_search_field_combo.addItem(_SAME_AS_WORD_FIELD)
         self.gender_field_combo.addItem(_NO_GENDER)
+        self.audio_field_combo.addItem(_NO_AUDIO)
         if not note_type_name:
             return
         notetype = mw.col.models.by_name(note_type_name)
@@ -132,6 +147,7 @@ class ProfileEditDialog(QDialog):
             combo.addItems(field_names)
         self.image_search_field_combo.addItems(field_names)
         self.gender_field_combo.addItems(field_names)
+        self.audio_field_combo.addItems(field_names)
 
     def _browse(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Select frequency list file", "", "Text files (*.txt);;All files (*)")
@@ -153,6 +169,14 @@ class ProfileEditDialog(QDialog):
         if gender_field == _NO_GENDER:
             gender_field = ""
 
+        audio_field = self.audio_field_combo.currentText()
+        if audio_field == _NO_AUDIO:
+            audio_field = ""
+        audio_language = self.audio_language_edit.text().strip()
+        if audio_field and not audio_language:
+            showWarning("Enter a pronunciation language, e.g. de.")
+            return
+
         result_profile = {
             "note_type": self.note_type_combo.currentText(),
             "word_field": self.word_field_combo.currentText(),
@@ -161,6 +185,8 @@ class ProfileEditDialog(QDialog):
             "image_search_field": image_search_field,
             "gender_field": gender_field,
             "gender_language": self.gender_language_edit.text().strip() or gender.DEFAULT_LANGUAGE,
+            "audio_field": audio_field,
+            "audio_language": audio_language,
             "frequency_list_path": self.path_edit.text().strip(),
         }
         conflict = fetcher.field_conflict(result_profile)
@@ -185,7 +211,15 @@ class SettingsDialog(QDialog):
         self.pixabay_api_key_edit = QLineEdit(self.cfg["pixabay_api_key"])
         self.pixabay_api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
 
-        self.overwrite_checkbox = QCheckBox("Overwrite existing Frequency/Image field content when fetching")
+        self.forvo_api_key_edit = QLineEdit(self.cfg["forvo_api_key"])
+        self.forvo_api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        # Forvo's API terms require this attribution.
+        forvo_label = QLabel(
+            'Forvo API key (optional). <a href="https://forvo.com/">Pronunciations by Forvo</a>'
+        )
+        forvo_label.setOpenExternalLinks(True)
+
+        self.overwrite_checkbox = QCheckBox("Overwrite existing field content when fetching")
         self.overwrite_checkbox.setChecked(self.cfg.get("overwrite_existing", False))
 
         self.profile_list = QListWidget()
@@ -212,6 +246,8 @@ class SettingsDialog(QDialog):
         layout.addWidget(self.pexels_api_key_edit)
         layout.addWidget(QLabel("Pixabay API key (fallback, used when Pexels finds nothing):"))
         layout.addWidget(self.pixabay_api_key_edit)
+        layout.addWidget(forvo_label)
+        layout.addWidget(self.forvo_api_key_edit)
         layout.addWidget(self.overwrite_checkbox)
         layout.addWidget(QLabel("Note Type profiles:"))
         layout.addWidget(self.profile_list)
@@ -251,6 +287,7 @@ class SettingsDialog(QDialog):
     def _save(self) -> None:
         self.cfg["pexels_api_key"] = self.pexels_api_key_edit.text().strip()
         self.cfg["pixabay_api_key"] = self.pixabay_api_key_edit.text().strip()
+        self.cfg["forvo_api_key"] = self.forvo_api_key_edit.text().strip()
         self.cfg["overwrite_existing"] = self.overwrite_checkbox.isChecked()
         config_schema.write_config(self.cfg)
         self.accept()

@@ -9,7 +9,7 @@ from typing import List, Optional
 from anki.notes import Note
 from anki.utils import strip_html
 
-from . import frequency, gender, images
+from . import forvo, frequency, gender, images
 
 # What Anki's editor can leave behind in a field that looks empty.
 _INVISIBLE = re.compile(r"</?(?:br|div|p|span)\b[^>]*>|&nbsp;|\s", re.IGNORECASE)
@@ -26,7 +26,7 @@ def plain_text(value: str) -> str:
 
 def missing_fields(profile: dict, field_names) -> List[str]:
     """Fields the profile uses that the note type lacks (e.g. since renamed)."""
-    keys = ("word_field", "frequency_field", "image_field", "image_search_field", "gender_field")
+    keys = ("word_field", "frequency_field", "image_field", "image_search_field", "gender_field", "audio_field")
     used = [profile.get(key) or "" for key in keys]
     return [name for name in dict.fromkeys(used) if name and name not in field_names]
 
@@ -40,6 +40,7 @@ def field_conflict(profile: dict) -> Optional[str]:
         ("frequency_field", "Frequency field"),
         ("image_field", "Image field"),
         ("gender_field", "Gender field"),
+        ("audio_field", "Pronunciation field"),
     ):
         name = profile.get(key)
         if not name:
@@ -67,6 +68,11 @@ class FetchResult:
     gender_not_found: bool = False
     gender_error: Optional[str] = None
     gender_cleared: bool = False
+    audio_set: bool = False
+    audio_skipped_existing: bool = False
+    audio_not_found: bool = False
+    audio_error: Optional[str] = None
+    audio_rejected: bool = False
     missing_fields: List[str] = field(default_factory=list)
 
 
@@ -77,7 +83,12 @@ def fetch_for_note(
     pexels_api_key: str,
     pixabay_api_key: str,
     overwrite: bool = False,
+    forvo_api_key: Optional[str] = "",
 ) -> FetchResult:
+    """Fill the note's fields in memory; the caller saves the note.
+
+    Pass forvo_api_key=None to leave pronunciations out of this fetch.
+    """
     result = FetchResult()
 
     result.missing_fields = missing_fields(profile, note.keys())
@@ -136,5 +147,20 @@ def fetch_for_note(
                     result.gender_cleared = True
                 result.gender_not_found = True
                 result.gender_error = gender_err
+
+    audio_field = profile.get("audio_field") or ""
+    if audio_field and forvo_api_key is not None:
+        if not is_blank(note[audio_field]) and not overwrite:
+            result.audio_skipped_existing = True
+        else:
+            pronunciation = forvo.search_and_download(word, profile.get("audio_language") or "", forvo_api_key)
+            if pronunciation.audio:
+                filename = forvo.save_to_media(col, word, pronunciation)
+                note[audio_field] = f"[sound:{filename}]"
+                result.audio_set = True
+            else:
+                result.audio_not_found = True
+                result.audio_error = pronunciation.error
+                result.audio_rejected = pronunciation.rejected
 
     return result
