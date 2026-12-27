@@ -9,6 +9,7 @@ the audio itself is saved rather than its link.
 from __future__ import annotations
 
 import json
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -27,6 +28,9 @@ DAILY_LIMIT = 300
 _REQUESTS_PER_WORD = 2
 
 _USAGE_FILE = "forvo_usage.json"
+
+# One word at a time, so that fetches running at once can't exceed the limit together.
+_lock = threading.Lock()
 
 
 def _now() -> datetime:
@@ -78,6 +82,11 @@ def _error_message(e: urllib.error.HTTPError) -> str:
 
 def search_and_download(word: str, language_code: str, api_key: str) -> Pronunciation:
     """Fetch the best-rated pronunciation of `word`. On failure `error` says why."""
+    with _lock:
+        return _search_and_download(word, language_code, api_key)
+
+
+def _search_and_download(word: str, language_code: str, api_key: str) -> Pronunciation:
     if not api_key:
         return Pronunciation(error="no Forvo API key configured")
     language_code = (language_code or "").strip()

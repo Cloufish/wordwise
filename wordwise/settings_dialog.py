@@ -258,6 +258,9 @@ class SettingsDialog(QDialog):
         self.overwrite_checkbox = QCheckBox("Overwrite existing field content when fetching")
         self.overwrite_checkbox.setChecked(self.cfg.get("overwrite_existing", False))
 
+        self.auto_fill_checkbox = QCheckBox("Fill missing fields automatically once a day, while Anki is open")
+        self.auto_fill_checkbox.setChecked(self.cfg["auto_fill"])
+
         self.profile_list = QListWidget()
         self._reload_profile_list()
 
@@ -298,6 +301,7 @@ class SettingsDialog(QDialog):
         )
         layout.addWidget(self.forvo_api_key_edit)
         layout.addWidget(self.overwrite_checkbox)
+        layout.addWidget(self.auto_fill_checkbox)
         layout.addWidget(QLabel("Note Type profiles:"))
         layout.addWidget(self.profile_list)
         layout.addLayout(profile_btn_row)
@@ -339,6 +343,7 @@ class SettingsDialog(QDialog):
         self.cfg["pixabay_api_key"] = self.pixabay_api_key_edit.text().strip()
         self.cfg["forvo_api_key"] = self.forvo_api_key_edit.text().strip()
         self.cfg["overwrite_existing"] = self.overwrite_checkbox.isChecked()
+        self.cfg["auto_fill"] = self.auto_fill_checkbox.isChecked()
         config_schema.write_config(self.cfg)
         self.accept()
 

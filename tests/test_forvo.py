@@ -1,5 +1,7 @@
 import io
 import json
+import threading
+import time
 import urllib.error
 from datetime import datetime, timezone
 
@@ -170,3 +172,23 @@ def test_makes_no_request_if_usage_cannot_be_saved(forvo_api, monkeypatch, tmp_p
     result = forvo.search_and_download("Haus", "de", "k")
     assert result.rejected and "usage" in result.error
     assert forvo_api["urls"] == []
+
+
+def test_daily_limit_holds_when_two_fetches_run_at_once(monkeypatch):
+    # The daily fill can run while the WW button is used.
+    monkeypatch.setattr(forvo, "DAILY_LIMIT", 10)
+    requests = []
+
+    def open_url(request, timeout=15):
+        requests.append(request)
+        time.sleep(0.005)
+        raise urllib.error.URLError("x")
+
+    monkeypatch.setattr(net, "open_url", open_url)
+    threads = [threading.Thread(target=forvo.search_and_download, args=("Haus", "de", "key")) for _ in range(30)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(requests) == 9  # Each lookup keeps one request for the download.
+    assert forvo.requests_left() == 1

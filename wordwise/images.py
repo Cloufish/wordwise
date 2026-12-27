@@ -65,6 +65,7 @@ class _HourlyLimit:
         self._limit = limit
         self._file_name = file_name
         self._times: Optional[List[float]] = None
+        self._lock = threading.Lock()
 
     def _recent(self) -> List[float]:
         if self._times is None:
@@ -75,21 +76,25 @@ class _HourlyLimit:
 
     def seconds_until(self, requests: int) -> float:
         now = time.time()
-        times = list(self._recent())
+        with self._lock:
+            times = list(self._recent())
         for _ in range(requests):
             times.append(max(now, times[-self._limit] + 3600) if len(times) >= self._limit else now)
         return times[-1] - now
 
     def count(self) -> None:
-        self._recent().append(time.time())
-        try:
-            storage.write(self._file_name, self._times)
-        except OSError:
-            pass  # The limit still holds until Anki is closed.
+        with self._lock:
+            self._recent().append(time.time())
+            try:
+                storage.write(self._file_name, self._times)
+            except OSError:
+                pass  # The limit still holds until Anki is closed.
 
 
 _pexels_limit = _HourlyLimit(PEXELS_HOURLY_LIMIT, "pexels_searches.json")
 _pexels_rate_limiter = _RateLimiter(1.0)
+# One search at a time, so that fetches running at once can't exceed the limit together.
+_pexels_lock = threading.Lock()
 
 # Pixabay allows up to 100 requests per 60 seconds per key; paced conservatively to
 # ~1/second. It's only a fallback for when Pexels finds nothing: it asks not to get
@@ -215,7 +220,8 @@ def search_and_download(query: str, pexels_api_key: str, pixabay_api_key: str) -
     if not query:
         return ImageResult(error="no word to search for")
 
-    pexels = _search_pexels(query, pexels_api_key)
+    with _pexels_lock:
+        pexels = _search_pexels(query, pexels_api_key)
     if pexels.data:
         return pexels
     pixabay = _search_pixabay(query, pixabay_api_key)

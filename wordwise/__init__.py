@@ -3,7 +3,7 @@
 from aqt import mw
 from aqt.qt import QAction
 
-from . import browser_action, editor_button
+from . import auto_fill, browser_action, editor_button
 from .settings_dialog import open_settings_dialog
 
 _settings_action = QAction("Wordwise Settings…", mw)
@@ -20,3 +20,4 @@ mw.addonManager.setConfigAction(__name__, open_settings_dialog)
 
 browser_action.setup()
 editor_button.setup()
+auto_fill.setup()

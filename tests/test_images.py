@@ -1,3 +1,5 @@
+import threading
+import time
 import urllib.error
 from urllib.parse import parse_qs, urlsplit
 
@@ -114,3 +116,15 @@ def test_query_is_kept_within_pixabays_100_characters(sites, query, sent):
     search(query)
     assert parse_qs(urlsplit(sites.pexels_searches[0][1]).query)["query"] == [sent]
     assert parse_qs(urlsplit(sites.pixabay_searches[0][1]).query)["q"] == [sent]
+
+
+def test_limit_holds_when_two_fetches_run_at_once(sites, monkeypatch):
+    # The daily fill can run while the WW button is used.
+    monkeypatch.setattr(images._pexels_limit, "_limit", 10)
+    threads = [threading.Thread(target=search, kwargs={"pixabay": ""}) for _ in range(40)]
+    monkeypatch.setattr(images._pexels_rate_limiter, "wait", lambda: time.sleep(0.005))
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(sites.pexels_searches) == 10
