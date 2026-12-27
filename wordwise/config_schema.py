@@ -11,6 +11,9 @@ from . import gender
 
 class Profile(TypedDict):
     note_type: str
+    # Optional: ID of the deck this profile is limited to, including its sub-decks.
+    # None means all decks. An ID rather than a name, so renaming is harmless.
+    deck_id: Optional[int]
     word_field: str
     frequency_field: str
     image_field: str
@@ -56,6 +59,7 @@ def get_config() -> Config:
     cfg.setdefault("profiles", [])
     cfg.setdefault("overwrite_existing", False)
     for profile in cfg["profiles"]:
+        profile.setdefault("deck_id", None)
         profile.setdefault("image_search_field", "")
         profile.setdefault("gender_field", "")
         profile.setdefault("gender_language", gender.DEFAULT_LANGUAGE)
@@ -66,10 +70,3 @@ def get_config() -> Config:
 
 def write_config(cfg: Config) -> None:
     mw.addonManager.writeConfig(__name__.split(".")[0], cfg)
-
-
-def find_profile(cfg: Config, note_type_name: str) -> Optional[Profile]:
-    for profile in cfg["profiles"]:
-        if profile["note_type"] == note_type_name:
-            return profile
-    return None
