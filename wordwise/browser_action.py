@@ -10,7 +10,7 @@ from aqt.operations import QueryOp
 from aqt.qt import QAction
 from aqt.utils import askUser, showInfo, showWarning
 
-from . import config_schema, fetcher, images, scan
+from . import config_schema, fetcher, forvo, images, scan
 
 
 @dataclass
@@ -162,8 +162,8 @@ def _show_summary(summary: BulkSummary, overwrite: bool, total: int) -> None:
         text += f"\n\nLast pronunciation error seen: {summary.last_audio_error}"
     if summary.audio_stopped:
         text += (
-            "\nForvo refused the request, so the remaining pronunciations were skipped. Check your key and "
-            "daily limit at api.forvo.com, then run Tools ▸ Wordwise: Fill Missing Fields… to continue."
+            "\nThe remaining pronunciations were skipped. Once this is resolved or the daily limit resets, "
+            "run Tools ▸ Wordwise: Fill Missing Fields… to continue."
         )
     showInfo(text)
 
@@ -225,7 +225,7 @@ def _on_scan_done(found: scan.ScanResult, cfg) -> None:
     if found.audio_lookups:
         text += (
             f"\n\nPronunciations to look up on Forvo: {found.audio_lookups}. "
-            "These count towards your plan's daily limit (500 requests on Non-Profit)."
+            f"Each takes up to 2 requests, and {forvo.requests_left()} of today's {forvo.DAILY_LIMIT} are left."
         )
     text += problems + "\n\nFill them now? Existing values are never changed."
     if askUser(text):

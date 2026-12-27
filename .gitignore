@@ -6,3 +6,5 @@ __pycache__/
 *.ankiaddon
 # Written by Anki when the add-on folder is symlinked; contains API keys
 meta.json
+# Local Forvo request count
+wordwise/user_files/
