@@ -14,11 +14,47 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 
 from . import net
 
 API_BASE = "https://apifree.forvo.com"
+
+# Our own cap, below the 500 requests/day of Forvo's Non-Profit plan. Downloads
+# count as well as lookups, because Forvo may bill both.
+DAILY_LIMIT = 300
+_REQUESTS_PER_WORD = 2
+
+# Anki keeps an add-on's user_files folder when it updates the add-on.
+USAGE_FILE = Path(__file__).resolve().parent / "user_files" / "forvo_usage.json"
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _today() -> str:
+    """The current Forvo day, which starts at 22:00 UTC."""
+    return (_now() + timedelta(hours=2)).date().isoformat()
+
+
+def _requests_used() -> int:
+    try:
+        usage = json.loads(USAGE_FILE.read_text(encoding="utf-8"))
+        return int(usage["used"]) if usage["day"] == _today() else 0
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+
+def requests_left() -> int:
+    return max(0, DAILY_LIMIT - _requests_used())
+
+
+def _count_request() -> None:
+    USAGE_FILE.parent.mkdir(exist_ok=True)
+    USAGE_FILE.write_text(json.dumps({"day": _today(), "used": _requests_used() + 1}), encoding="utf-8")
 
 
 @dataclass
@@ -26,7 +62,7 @@ class Pronunciation:
     audio: Optional[bytes] = None
     username: str = ""
     error: Optional[str] = None
-    # Forvo refused the request, so asking for more words is likely pointless.
+    # Forvo refused the request or our daily cap is reached: don't ask for more words.
     rejected: bool = False
 
 
@@ -52,6 +88,17 @@ def search_and_download(word: str, language_code: str, api_key: str) -> Pronunci
     if not language_code:
         return Pronunciation(error="no pronunciation language configured")
 
+    if requests_left() < _REQUESTS_PER_WORD:
+        return Pronunciation(
+            error=f"Wordwise's limit of {DAILY_LIMIT} Forvo requests a day is reached (resets at 22:00 UTC)",
+            rejected=True,
+        )
+    # Counted before sending; if the count can't be saved, the cap can't be kept.
+    try:
+        _count_request()
+    except OSError as e:
+        return Pronunciation(error=f"could not save the Forvo usage count: {e}", rejected=True)
+
     segments = (
         "key", api_key, "format", "json", "action", "word-pronunciations",
         "word", word, "language", language_code, "order", "rate-desc", "limit", "1",
@@ -75,6 +122,10 @@ def search_and_download(word: str, language_code: str, api_key: str) -> Pronunci
     if not audio_url:
         return Pronunciation(error="Forvo result had no MP3 link")
 
+    try:
+        _count_request()
+    except OSError as e:
+        return Pronunciation(error=f"could not save the Forvo usage count: {e}", rejected=True)
     audio, error = net.download(audio_url, "pronunciation")
     return Pronunciation(audio=audio, username=items[0].get("username") or "", error=error)
 

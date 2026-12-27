@@ -1,6 +1,7 @@
 import io
 import json
 import urllib.error
+from datetime import datetime, timezone
 
 import pytest
 from helpers import make_note
@@ -11,7 +12,7 @@ ITEM = {"id": 1, "word": "Haus", "username": "Anna B", "pathmp3": "https://audio
 
 
 @pytest.fixture
-def forvo_api(monkeypatch):
+def forvo_api(monkeypatch, tmp_path):
     """Fake Forvo: set state["search"] / state["mp3"] to a value, or an exception to raise."""
     state = {"search": {"attributes": {"total": 1}, "items": [ITEM]}, "mp3": b"mp3 data", "urls": []}
 
@@ -24,6 +25,7 @@ def forvo_api(monkeypatch):
         return io.BytesIO(response if isinstance(response, bytes) else json.dumps(response).encode())
 
     monkeypatch.setattr(net, "open_url", open_url)
+    monkeypatch.setattr(forvo, "USAGE_FILE", tmp_path / "user_files" / "forvo_usage.json")
     return state
 
 
@@ -109,3 +111,55 @@ def test_scan_counts_blank_audio_only_with_a_key(col, audio_profile, key, found)
 def test_audio_field_is_validated(audio_profile):
     assert fetcher.field_conflict({**audio_profile, "audio_field": "Word"})
     assert fetcher.missing_fields(audio_profile, ["Word", "Frequency", "Image"]) == ["Audio"]
+
+
+def at(monkeypatch, *args):
+    monkeypatch.setattr(forvo, "_now", lambda: datetime(*args, tzinfo=timezone.utc))
+
+
+def test_never_exceeds_300_requests_a_day(forvo_api, monkeypatch):
+    at(monkeypatch, 2027, 1, 5, 12)
+    results = [forvo.search_and_download("Haus", "de", "k") for _ in range(200)]
+    assert len(forvo_api["urls"]) == 300  # a lookup and a download per word
+    assert sum(r.audio is not None for r in results) == 150
+    assert results[-1].rejected and "300" in results[-1].error
+    assert forvo.requests_left() == 0
+
+
+def test_does_not_start_a_word_it_cannot_download(forvo_api, monkeypatch):
+    at(monkeypatch, 2027, 1, 5, 12)
+    forvo_api["search"] = {"items": []}
+    for _ in range(299):
+        forvo.search_and_download("x", "de", "k")
+    assert forvo.search_and_download("x", "de", "k").rejected
+    assert len(forvo_api["urls"]) == 299
+
+
+def test_failed_requests_count_too(forvo_api, monkeypatch):
+    at(monkeypatch, 2027, 1, 5, 12)
+    forvo_api["search"] = urllib.error.URLError("offline")
+    forvo.search_and_download("Haus", "de", "k")
+    assert forvo.requests_left() == 299
+
+
+def test_count_resets_when_forvos_does(forvo_api, monkeypatch):
+    at(monkeypatch, 2027, 1, 5, 21, 59)
+    forvo.search_and_download("Haus", "de", "k")
+    assert forvo.requests_left() == 298
+    at(monkeypatch, 2027, 1, 5, 22, 0)
+    assert forvo.requests_left() == 300
+
+
+def test_damaged_usage_file_is_replaced(forvo_api):
+    forvo.USAGE_FILE.parent.mkdir()
+    forvo.USAGE_FILE.write_text("{broken")
+    assert forvo.search_and_download("Haus", "de", "k").audio
+    assert forvo.requests_left() == 298
+
+
+def test_makes_no_request_if_usage_cannot_be_saved(forvo_api, monkeypatch, tmp_path):
+    (tmp_path / "blocked").write_text("")
+    monkeypatch.setattr(forvo, "USAGE_FILE", tmp_path / "blocked" / "usage.json")
+    result = forvo.search_and_download("Haus", "de", "k")
+    assert result.rejected and "usage" in result.error
+    assert forvo_api["urls"] == []

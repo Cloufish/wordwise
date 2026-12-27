@@ -153,8 +153,10 @@ Wordwise Settings to always re-fetch and replace instead.
   requests/hour (1 every 18s), Pixabay to roughly 1/second. A large bulk fetch
   with many missing images can take a while because of this — the progress
   window shows which note is currently being processed.
-- Forvo limits requests per day (500 on the Non-Profit plan), and downloading a
-  recording may count as well as looking it up. If Forvo refuses a request during a
+- Wordwise makes at most 300 Forvo requests a day, below the Non-Profit plan's 500.
+  Looking up a word and downloading its recording count as one request each, so that
+  is about 150 words. The count resets at 22:00 UTC, like Forvo's, and is kept per
+  computer. When the limit is reached or Forvo refuses a request during a
   bulk fetch, the other fields are still filled; run **Fill Missing Fields…** later to
   continue. The speaker's username is part of the saved file's name. If you share a
   deck with these recordings, check Forvo's [license](https://forvo.com/license/) and
