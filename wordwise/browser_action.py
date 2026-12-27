@@ -28,6 +28,10 @@ class BulkSummary:
     updated_gender: int = 0
     not_found_gender: int = 0
     last_gender_error: str = ""
+    updated_audio: int = 0
+    not_found_audio: int = 0
+    last_audio_error: str = ""
+    audio_stopped: bool = False
     cancelled: bool = False
     notes_processed: int = 0
 
@@ -51,6 +55,8 @@ def _want_cancel() -> bool:
 def _run_bulk_fetch(col, note_ids, cfg, overwrite: bool) -> BulkSummary:
     summary = BulkSummary()
     total = len(note_ids)
+    # Note types Forvo refused a request for (e.g. daily limit reached): stop asking.
+    forvo_refused = set()
     for i, nid in enumerate(note_ids, start=1):
         if _want_cancel():
             summary.cancelled = True
@@ -78,6 +84,7 @@ def _run_bulk_fetch(col, note_ids, cfg, overwrite: bool) -> BulkSummary:
             cfg["pexels_api_key"],
             cfg["pixabay_api_key"],
             overwrite=overwrite,
+            forvo_api_key=None if note_type_name in forvo_refused else cfg["forvo_api_key"],
         )
         if result.missing_fields:
             summary.skipped_missing_fields += 1
@@ -87,7 +94,13 @@ def _run_bulk_fetch(col, note_ids, cfg, overwrite: bool) -> BulkSummary:
             summary.skipped_no_word += 1
             continue
 
-        if result.frequency_set or result.image_set or result.gender_set or result.gender_cleared:
+        if (
+            result.frequency_set
+            or result.image_set
+            or result.gender_set
+            or result.gender_cleared
+            or result.audio_set
+        ):
             col.update_note(note)
             summary.notes_touched += 1
         if result.frequency_set:
@@ -106,6 +119,15 @@ def _run_bulk_fetch(col, note_ids, cfg, overwrite: bool) -> BulkSummary:
             summary.not_found_gender += 1
             if result.gender_error:
                 summary.last_gender_error = result.gender_error
+        if result.audio_set:
+            summary.updated_audio += 1
+        if result.audio_not_found:
+            summary.not_found_audio += 1
+            if result.audio_error and not summary.audio_stopped:
+                summary.last_audio_error = result.audio_error
+        if result.audio_rejected:
+            forvo_refused.add(note_type_name)
+            summary.audio_stopped = True
     return summary
 
 
@@ -123,6 +145,7 @@ def _show_summary(summary: BulkSummary, overwrite: bool, total: int) -> None:
         f"Frequency set: {summary.updated_frequency}  (not found: {summary.not_found_frequency})\n"
         f"Image set: {summary.updated_image}  (not found: {summary.not_found_image})\n"
         f"Gender set: {summary.updated_gender}  (not found: {summary.not_found_gender})\n"
+        f"Pronunciation set: {summary.updated_audio}  (not found: {summary.not_found_audio})\n"
         f"Skipped (empty word field): {summary.skipped_no_word}\n"
         f"Skipped (no profile for note type): {summary.skipped_no_profile}"
     )
@@ -135,6 +158,13 @@ def _show_summary(summary: BulkSummary, overwrite: bool, total: int) -> None:
         text += f"\n\nLast image error seen: {summary.last_image_error}"
     if summary.last_gender_error:
         text += f"\n\nLast gender error seen: {summary.last_gender_error}"
+    if summary.last_audio_error:
+        text += f"\n\nLast pronunciation error seen: {summary.last_audio_error}"
+    if summary.audio_stopped:
+        text += (
+            "\nForvo refused the request, so the remaining pronunciations were skipped. Check your key and "
+            "daily limit at api.forvo.com, then run Tools ▸ Wordwise: Fill Missing Fields… to continue."
+        )
     showInfo(text)
 
 
@@ -150,7 +180,7 @@ def _fetch_selected(browser: Browser) -> None:
         return
     if not cfg["pexels_api_key"] and not cfg["pixabay_api_key"]:
         showWarning(
-            "No Pexels or Pixabay API key configured. Frequency will still be fetched, "
+            "No Pexels or Pixabay API key configured. Other fields will still be fetched, "
             "but images will be skipped until you add at least one key in Tools ▸ Wordwise Settings…."
         )
 
@@ -166,7 +196,7 @@ def _start_bulk_fetch(parent, note_ids, cfg, overwrite: bool, refresh) -> None:
         parent=parent,
         op=lambda col: _run_bulk_fetch(col, note_ids, cfg, overwrite),
         success=on_success,
-    ).with_progress("Wordwise: fetching frequency, images & gender…").run_in_background()
+    ).with_progress("Wordwise: fetching…").run_in_background()
 
 
 def _format_duration(seconds: float) -> str:
@@ -192,6 +222,11 @@ def _on_scan_done(found: scan.ScanResult, cfg) -> None:
             f"\n\nImage searches are rate-limited, so this can take about {duration}. "
             "You can cancel partway; notes already filled are kept."
         )
+    if found.audio_lookups:
+        text += (
+            f"\n\nPronunciations to look up on Forvo: {found.audio_lookups}. "
+            "These count towards your plan's daily limit (500 requests on Non-Profit)."
+        )
     text += problems + "\n\nFill them now? Existing values are never changed."
     if askUser(text):
         _start_bulk_fetch(mw, found.note_ids, cfg, False, mw.reset)
@@ -213,7 +248,7 @@ def fill_missing_fields() -> None:
 
 
 def _on_browser_menus_did_init(browser: Browser) -> None:
-    action = QAction("Wordwise: Fetch Frequency, Image && Gender", browser)
+    action = QAction("Wordwise: Fetch Frequency, Image, Gender && Pronunciation", browser)
     action.triggered.connect(lambda: _fetch_selected(browser))
     browser.form.menu_Notes.addAction(action)
 

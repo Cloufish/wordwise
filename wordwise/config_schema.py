@@ -27,6 +27,11 @@ class Profile(TypedDict):
     # Free-text ISO 639-1/639-3 language code (e.g. "de", "fr", "ja") passed to
     # freedictionaryapi.com. Only meaningful when gender_field is set.
     gender_language: str
+    # Optional: field to write a [sound:...] tag with a Forvo pronunciation of
+    # word_field to. Empty string means pronunciations are disabled.
+    audio_field: str
+    # Forvo language code, e.g. "de". Only meaningful when audio_field is set.
+    audio_language: str
 
 
 class Config(TypedDict):
@@ -34,6 +39,7 @@ class Config(TypedDict):
     # nothing (missing key, no results, or a request error).
     pexels_api_key: str
     pixabay_api_key: str
+    forvo_api_key: str
     profiles: list
     # When True, fetching overwrites Frequency/Image fields that already have
     # content instead of skipping them.
@@ -46,12 +52,15 @@ def get_config() -> Config:
         cfg = {"pexels_api_key": "", "pixabay_api_key": "", "profiles": []}
     cfg.setdefault("pexels_api_key", "")
     cfg.setdefault("pixabay_api_key", "")
+    cfg.setdefault("forvo_api_key", "")
     cfg.setdefault("profiles", [])
     cfg.setdefault("overwrite_existing", False)
     for profile in cfg["profiles"]:
         profile.setdefault("image_search_field", "")
         profile.setdefault("gender_field", "")
         profile.setdefault("gender_language", gender.DEFAULT_LANGUAGE)
+        profile.setdefault("audio_field", "")
+        profile.setdefault("audio_language", profile["gender_language"])
     return cfg
 
 

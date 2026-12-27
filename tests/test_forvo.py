@@ -1,0 +1,111 @@
+import io
+import json
+import urllib.error
+
+import pytest
+from helpers import make_note
+
+from wordwise import fetcher, forvo, net, scan
+
+ITEM = {"id": 1, "word": "Haus", "username": "Anna B", "pathmp3": "https://audio.example/haus.mp3"}
+
+
+@pytest.fixture
+def forvo_api(monkeypatch):
+    """Fake Forvo: set state["search"] / state["mp3"] to a value, or an exception to raise."""
+    state = {"search": {"attributes": {"total": 1}, "items": [ITEM]}, "mp3": b"mp3 data", "urls": []}
+
+    def open_url(request, timeout=15):
+        url = request.full_url
+        state["urls"].append(url)
+        response = state["search"] if "forvo.com" in url else state["mp3"]
+        if isinstance(response, Exception):
+            raise response
+        return io.BytesIO(response if isinstance(response, bytes) else json.dumps(response).encode())
+
+    monkeypatch.setattr(net, "open_url", open_url)
+    return state
+
+
+@pytest.fixture
+def audio_profile(profile):
+    return {**profile, "gender_field": "", "audio_field": "Audio", "audio_language": "de"}
+
+
+def rejected(message="Limit/day reached."):
+    return urllib.error.HTTPError("http://x", 400, "Bad Request", {}, io.BytesIO(json.dumps([message]).encode()))
+
+
+def fetch(col, note, profile, key="secret", **kwargs):
+    return fetcher.fetch_for_note(col, note, profile, "key", "", forvo_api_key=key, **kwargs)
+
+
+def test_saves_audio_and_writes_sound_tag(col, audio_profile, forvo_api):
+    note = make_note(col, Word="<b>Haus</b>")
+    assert fetch(col, note, audio_profile).audio_set
+    filename = note["Audio"][len("[sound:") : -1]
+    assert note["Audio"] == f"[sound:{filename}]"
+    assert filename.lower().startswith("wordwise_haus_forvo_annab_") and filename.endswith(".mp3")
+    with open(f"{col.media.dir()}/{filename}", "rb") as f:
+        assert f.read() == b"mp3 data"
+
+
+def test_request_asks_for_best_rated_and_escapes_values(forvo_api):
+    forvo.search_and_download("à/b c", "de", "k/1")
+    url = forvo_api["urls"][0]
+    assert url.startswith("https://apifree.forvo.com/key/k%2F1/format/json/action/word-pronunciations/")
+    assert "/word/%C3%A0%2Fb%20c/language/de/" in url
+    assert "/order/rate-desc/limit/1" in url
+
+
+@pytest.mark.parametrize("empty", [{"attributes": {"total": 0}, "items": []}, []])
+def test_no_pronunciation_is_reported_and_keeps_existing(col, audio_profile, forvo_api, empty):
+    forvo_api["search"] = empty
+    note = make_note(col, Word="Haus", Audio="[sound:mine.mp3]")
+    result = fetch(col, note, audio_profile, overwrite=True)
+    assert result.audio_not_found and not result.audio_rejected
+    assert note["Audio"] == "[sound:mine.mp3]"
+
+
+def test_rejection_shows_forvos_message_without_the_key(col, audio_profile, forvo_api):
+    forvo_api["search"] = rejected()
+    result = fetch(col, make_note(col, Word="Haus"), audio_profile)
+    assert result.audio_rejected
+    assert "Limit/day reached." in result.audio_error
+    assert "secret" not in result.audio_error
+
+
+@pytest.mark.parametrize("part", ["search", "mp3"])
+def test_network_error_leaves_field_blank(col, audio_profile, forvo_api, part):
+    forvo_api[part] = urllib.error.URLError("offline")
+    note = make_note(col, Word="Haus")
+    result = fetch(col, note, audio_profile)
+    assert "offline" in result.audio_error and not result.audio_rejected
+    assert note["Audio"] == ""
+
+
+def test_makes_no_request_when_filled_disabled_or_paused(col, audio_profile, forvo_api):
+    fetch(col, make_note(col, Word="Haus", Audio="[sound:mine.mp3]"), audio_profile)
+    fetch(col, make_note(col, Word="Haus"), {**audio_profile, "audio_field": ""})
+    paused = fetch(col, make_note(col, Word="Haus"), audio_profile, key=None)
+    assert forvo_api["urls"] == []
+    assert not paused.audio_not_found
+
+
+def test_missing_key_is_reported(col, audio_profile, forvo_api):
+    result = fetch(col, make_note(col, Word="Haus"), audio_profile, key="")
+    assert result.audio_error == "no Forvo API key configured"
+    assert forvo_api["urls"] == []
+
+
+@pytest.mark.parametrize("key, found", [("secret", 1), ("", 0)])
+def test_scan_counts_blank_audio_only_with_a_key(col, audio_profile, key, found):
+    col.add_note(make_note(col, Word="Haus", Frequency="1", Image="x"), 1)
+    cfg = {"pexels_api_key": "k", "pixabay_api_key": "", "forvo_api_key": key, "profiles": [audio_profile]}
+    result = scan.find_incomplete_notes(col, cfg)
+    assert (len(result.note_ids), result.audio_lookups) == (found, found)
+
+
+def test_audio_field_is_validated(audio_profile):
+    assert fetcher.field_conflict({**audio_profile, "audio_field": "Word"})
+    assert fetcher.missing_fields(audio_profile, ["Word", "Frequency", "Image"]) == ["Audio"]

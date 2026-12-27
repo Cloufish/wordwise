@@ -1,0 +1,87 @@
+"""Word pronunciations from Forvo (https://forvo.com), via its API.
+
+Needs an API key from https://api.forvo.com/plans-and-pricing/. Values are passed
+as path segments, and a rejected request (bad key, daily limit reached) is an HTTP
+4xx whose body is a JSON list of messages. Audio links expire after two hours, so
+the audio itself is saved rather than its link.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from typing import Optional
+
+from . import net
+
+API_BASE = "https://apifree.forvo.com"
+
+
+@dataclass
+class Pronunciation:
+    audio: Optional[bytes] = None
+    username: str = ""
+    error: Optional[str] = None
+    # Forvo refused the request, so asking for more words is likely pointless.
+    rejected: bool = False
+
+
+def _error_message(e: urllib.error.HTTPError) -> str:
+    try:
+        body = e.read().decode("utf-8", errors="replace")
+    except Exception:
+        return str(e.reason)
+    try:
+        messages = json.loads(body)
+        if isinstance(messages, list) and messages:
+            return " ".join(str(m) for m in messages)[:200]
+    except ValueError:
+        pass
+    return str(e.reason)
+
+
+def search_and_download(word: str, language_code: str, api_key: str) -> Pronunciation:
+    """Fetch the best-rated pronunciation of `word`. On failure `error` says why."""
+    if not api_key:
+        return Pronunciation(error="no Forvo API key configured")
+    language_code = (language_code or "").strip()
+    if not language_code:
+        return Pronunciation(error="no pronunciation language configured")
+
+    segments = (
+        "key", api_key, "format", "json", "action", "word-pronunciations",
+        "word", word, "language", language_code, "order", "rate-desc", "limit", "1",
+    )  # fmt: skip
+    url = API_BASE + "/" + "/".join(urllib.parse.quote(s, safe="") for s in segments)
+    request = urllib.request.Request(url, headers={"User-Agent": net.USER_AGENT})
+    try:
+        with net.open_url(request) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return Pronunciation(error=f"Forvo HTTP {e.code}: {_error_message(e)}", rejected=400 <= e.code < 500)
+    except urllib.error.URLError as e:
+        return Pronunciation(error=f"network error reaching Forvo: {e.reason}")
+    except Exception as e:
+        return Pronunciation(error=f"unexpected error calling Forvo: {e!r}")
+
+    items = data.get("items") if isinstance(data, dict) else None
+    if not items:
+        return Pronunciation(error=f"Forvo has no pronunciation of '{word}' ({language_code})")
+    audio_url = items[0].get("pathmp3")
+    if not audio_url:
+        return Pronunciation(error="Forvo result had no MP3 link")
+
+    audio, error = net.download(audio_url, "pronunciation")
+    return Pronunciation(audio=audio, username=items[0].get("username") or "", error=error)
+
+
+def save_to_media(col, word: str, pronunciation: Pronunciation) -> str:
+    """Save the MP3 into the media folder, crediting the speaker in its name."""
+    safe_word = "".join(c for c in word if c.isalnum()) or "wordwise"
+    speaker = "".join(c for c in pronunciation.username if c.isalnum()) or "unknown"
+    desired_name = f"wordwise_{safe_word}_forvo_{speaker}_{int(time.time() * 1000)}.mp3"
+    return col.media.write_data(desired_name, pronunciation.audio)

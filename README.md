@@ -9,6 +9,9 @@ An Anki add-on for language learners. For each note, it can fill in:
 3. A **Gender** field — the noun's grammatical gender, looked up live via
    [freedictionaryapi.com](https://freedictionaryapi.com/) (optional; works for any
    language that API covers, not just a fixed list).
+4. A **Pronunciation** field — a native speaker's recording from
+   [Forvo](https://forvo.com/), saved as an MP3 in your collection (optional; needs a
+   paid Forvo API plan).
 
 Field mapping is configurable per Note Type, so it works with any deck layout.
 
@@ -22,6 +25,9 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
    - **Pixabay** (fallback, optional but recommended): sign up for a free key at
      https://pixabay.com/api/docs/ (the key is shown right on that docs page once
      logged in). Used automatically when Pexels finds nothing for a word.
+   - **Forvo** (optional, for pronunciations): subscribe at
+     https://api.forvo.com/plans-and-pricing/. The Non-Profit plan covers individual,
+     non-commercial use with Anki.
    - Gender lookup needs no key — freedictionaryapi.com is used as-is.
 3. **Install the add-on.** Download `wordwise.ankiaddon` from the
    [latest release](https://github.com/Cloufish/wordwise/releases/latest) and open it
@@ -32,7 +38,7 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
    window's **Tools ▸ Wordwise Settings…** menu item, or via **Tools ▸ Add-ons**
    → select "wordwise" in the list → **Config** button (both open the same dialog).
    - Paste your Pexels API key and (optionally) your Pixabay API key.
-   - **Overwrite existing Frequency/Image field content when fetching**: off by
+   - **Overwrite existing field content when fetching**: off by
      default (fetching only fills in blank fields). Turn it on to re-fetch and
      replace values that are already there — this applies globally, to both the
      editor button and the Browser bulk action.
@@ -56,6 +62,10 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
      noun, or a language with no grammatical gender at all, simply won't find a
      gender tag; the field is left blank and a specific reason is reported rather
      than guessing.
+   - Optional: **Pronunciation field** + **Pronunciation language** save the best-rated
+     Forvo recording of the Word field and write a `[sound:…]` tag, which Anki plays on
+     the card. The language is a Forvo code such as `de`
+     ([full list](https://forvo.com/languages-codes/)).
    - You can add one profile per Note Type/language.
 
    To color a card's background by gender, add to the card template:
@@ -114,18 +124,19 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
 ## Usage
 
 - **Every note with blanks**: **Tools ▸ Wordwise: Fill Missing Fields…** scans all
-  notes whose Note Type has a profile, shows how many have a blank Frequency, Image
-  or Gender field, and fills them once you confirm. It never changes existing values,
-  even with overwrite turned on. Blank images are only counted if an API key is set.
+  notes whose Note Type has a profile, shows how many have a blank Frequency, Image,
+  Gender or Pronunciation field, and fills them once you confirm. It never changes existing values,
+  even with overwrite turned on. Blank images and
+  pronunciations are only counted if an API key for them is set.
 
 - **Single note**: while editing a note, click the **WW** button in the editor toolbar.
 - **Multiple notes**: in the Browser, select the notes, then use
-  **Notes ▸ Wordwise: Fetch Frequency, Image & Gender**. A progress window shows
+  **Notes ▸ Wordwise: Fetch Frequency, Image, Gender & Pronunciation**. A progress window shows
   which note is currently being processed (e.g. "note 12/50 — Rechnung") and can
   be cancelled partway through — already-processed notes keep their changes.
 
 Otherwise, by default, fields that already have content are left untouched — fetching only
-fills in blanks. Enable **Overwrite existing Frequency/Image field content** in
+fills in blanks. Enable **Overwrite existing field content** in
 Wordwise Settings to always re-fetch and replace instead.
 
 ## Notes
@@ -142,6 +153,12 @@ Wordwise Settings to always re-fetch and replace instead.
   requests/hour (1 every 18s), Pixabay to roughly 1/second. A large bulk fetch
   with many missing images can take a while because of this — the progress
   window shows which note is currently being processed.
+- Forvo limits requests per day (500 on the Non-Profit plan), and downloading a
+  recording may count as well as looking it up. If Forvo refuses a request during a
+  bulk fetch, the other fields are still filled; run **Fill Missing Fields…** later to
+  continue. The speaker's username is part of the saved file's name. If you share a
+  deck with these recordings, check Forvo's [license](https://forvo.com/license/) and
+  credit "Pronunciations by Forvo".
 - Gender lookup needs no API key. It works for any language freedictionaryapi.com
   covers — including languages with no grammatical gender, which will simply
   never find a gender tag rather than reporting anything misleading.
