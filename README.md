@@ -66,7 +66,11 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
      Forvo recording of the Word field and write a `[sound:…]` tag, which Anki plays on
      the card. The language is a Forvo code such as `de`
      ([full list](https://forvo.com/languages-codes/)).
-   - You can add one profile per Note Type/language.
+   - **Deck** limits the whole profile, including its languages, to one deck and its
+     sub-decks. Leave it as "(all decks)" to cover every deck. You can add several
+     profiles for the same Note Type, e.g. one per language: the one with the most
+     specific deck wins, and an "(all decks)" profile is the fallback. Notes no profile
+     covers are skipped. Renaming or moving a deck doesn't break its profile.
 
    To color a card's background by gender, add to the card template:
    ```html

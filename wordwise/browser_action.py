@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import List
 
 from aqt import gui_hooks, mw
 from aqt.browser import Browser
@@ -10,7 +11,7 @@ from aqt.operations import QueryOp
 from aqt.qt import QAction
 from aqt.utils import askUser, showInfo, showWarning
 
-from . import config_schema, fetcher, forvo, images, scan
+from . import config_schema, fetcher, forvo, images, profiles, scan
 
 
 @dataclass
@@ -34,6 +35,7 @@ class BulkSummary:
     audio_stopped: bool = False
     cancelled: bool = False
     notes_processed: int = 0
+    problems: List[str] = field(default_factory=list)
 
 
 def _update_progress(label: str, value: int, max_: int) -> None:
@@ -55,7 +57,9 @@ def _want_cancel() -> bool:
 def _run_bulk_fetch(col, note_ids, cfg, overwrite: bool) -> BulkSummary:
     summary = BulkSummary()
     total = len(note_ids)
-    # Note types Forvo refused a request for (e.g. daily limit reached): stop asking.
+    finder = profiles.ProfileFinder(col, cfg["profiles"])
+    summary.problems = finder.problems
+    # Profiles Forvo refused a request for (e.g. daily limit reached): stop asking.
     forvo_refused = set()
     for i, nid in enumerate(note_ids, start=1):
         if _want_cancel():
@@ -64,7 +68,7 @@ def _run_bulk_fetch(col, note_ids, cfg, overwrite: bool) -> BulkSummary:
 
         note = col.get_note(nid)
         note_type_name = note.note_type()["name"]
-        profile = config_schema.find_profile(cfg, note_type_name)
+        profile = finder.for_note(note)
 
         preview_word = ""
         if profile and profile["word_field"] in note:
@@ -84,7 +88,7 @@ def _run_bulk_fetch(col, note_ids, cfg, overwrite: bool) -> BulkSummary:
             cfg["pexels_api_key"],
             cfg["pixabay_api_key"],
             overwrite=overwrite,
-            forvo_api_key=None if note_type_name in forvo_refused else cfg["forvo_api_key"],
+            forvo_api_key=None if id(profile) in forvo_refused else cfg["forvo_api_key"],
         )
         if result.missing_fields:
             summary.skipped_missing_fields += 1
@@ -126,7 +130,7 @@ def _run_bulk_fetch(col, note_ids, cfg, overwrite: bool) -> BulkSummary:
             if result.audio_error and not summary.audio_stopped:
                 summary.last_audio_error = result.audio_error
         if result.audio_rejected:
-            forvo_refused.add(note_type_name)
+            forvo_refused.add(id(profile))
             summary.audio_stopped = True
     return summary
 
@@ -147,8 +151,10 @@ def _show_summary(summary: BulkSummary, overwrite: bool, total: int) -> None:
         f"Gender set: {summary.updated_gender}  (not found: {summary.not_found_gender})\n"
         f"Pronunciation set: {summary.updated_audio}  (not found: {summary.not_found_audio})\n"
         f"Skipped (empty word field): {summary.skipped_no_word}\n"
-        f"Skipped (no profile for note type): {summary.skipped_no_profile}"
+        f"Skipped (no profile for note type and deck): {summary.skipped_no_profile}"
     )
+    if summary.problems:
+        text += "\n\nFix in Tools ▸ Wordwise Settings…:\n" + "\n".join(summary.problems)
     if summary.skipped_missing_fields:
         text += (
             f"\nSkipped (field not in note type): {summary.skipped_missing_fields}"

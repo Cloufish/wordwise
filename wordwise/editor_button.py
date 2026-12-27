@@ -7,7 +7,7 @@ from aqt.editor import Editor
 from aqt.operations import QueryOp
 from aqt.utils import showWarning, tooltip
 
-from . import config_schema, fetcher
+from . import config_schema, fetcher, profiles
 
 
 def _on_success(editor: Editor, result: fetcher.FetchResult) -> None:
@@ -48,10 +48,13 @@ def _fetch_current_note(editor: Editor) -> None:
 
     note_type_name = note.note_type()["name"]
     cfg = config_schema.get_config()
-    profile = config_schema.find_profile(cfg, note_type_name)
+    # In the Add window the note has no cards yet, so use the deck chosen there.
+    deck_chooser = getattr(editor.parentWindow, "deck_chooser", None)
+    adding_to_deck = getattr(deck_chooser, "selected_deck_id", None)
+    profile = profiles.ProfileFinder(mw.col, cfg["profiles"]).for_note(note, adding_to_deck)
     if profile is None:
         showWarning(
-            f'No Wordwise profile configured for note type "{note_type_name}". '
+            f'No Wordwise profile configured for note type "{note_type_name}" in this deck. '
             "Use Tools ▸ Wordwise Settings… to add one."
         )
         return

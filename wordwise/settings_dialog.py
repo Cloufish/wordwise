@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import List, Optional
 
 from aqt import mw
 from aqt.qt import (
@@ -22,18 +22,22 @@ from aqt.qt import (
 )
 from aqt.utils import showWarning
 
-from . import config_schema, fetcher, gender
+from . import config_schema, fetcher, gender, profiles
 
 _SAME_AS_WORD_FIELD = "(same as Word field)"
 _NO_GENDER = "(none — don't fetch gender)"
 _NO_AUDIO = "(none — don't fetch pronunciation)"
+_ALL_DECKS = "(all decks)"
+_DELETED_DECK = "(deleted deck)"
 
 
 def _profile_label(profile: dict) -> str:
     image_search_field = profile.get("image_search_field") or ""
     image_source = f"{image_search_field} (image search)" if image_search_field else profile["word_field"]
+    deck_id = profile.get("deck_id")
+    deck = (mw.col.decks.name_if_exists(deck_id) or _DELETED_DECK) if deck_id else _ALL_DECKS
     label = (
-        f'{profile["note_type"]}  '
+        f'{profile["note_type"]} in {deck}  '
         f'(word: {profile["word_field"]} → '
         f'freq: {profile["frequency_field"]}, image: {profile["image_field"]} '
         f'[search: {image_source}]'
@@ -48,14 +52,20 @@ def _profile_label(profile: dict) -> str:
 
 
 class ProfileEditDialog(QDialog):
-    def __init__(self, parent, profile: Optional[dict] = None):
+    def __init__(self, parent, profile: Optional[dict] = None, others: Optional[List[dict]] = None):
         super().__init__(parent)
         self.setWindowTitle("Wordwise Profile")
         self.profile = dict(profile) if profile else None
+        self.others = others or []
 
         self.note_type_combo = QComboBox()
         self.note_type_combo.addItems(sorted(mw.col.models.all_names()))
         self.note_type_combo.currentTextChanged.connect(self._reload_fields)
+
+        self.deck_combo = QComboBox()
+        self.deck_combo.addItem(_ALL_DECKS, None)
+        for deck in mw.col.decks.all_names_and_ids(include_filtered=False):
+            self.deck_combo.addItem(deck.name, deck.id)
 
         self.word_field_combo = QComboBox()
         self.frequency_field_combo = QComboBox()
@@ -84,6 +94,8 @@ class ProfileEditDialog(QDialog):
         layout = QVBoxLayout()
         layout.addWidget(QLabel("Note Type:"))
         layout.addWidget(self.note_type_combo)
+        layout.addWidget(QLabel("Deck (this profile applies only to it and its sub-decks):"))
+        layout.addWidget(self.deck_combo)
         layout.addWidget(QLabel("Word field (source):"))
         layout.addWidget(self.word_field_combo)
         layout.addWidget(QLabel("Frequency field (target):"))
@@ -108,6 +120,14 @@ class ProfileEditDialog(QDialog):
         if self.profile:
             self.note_type_combo.setCurrentText(self.profile["note_type"])
             self._reload_fields(self.profile["note_type"])
+            deck_id = self.profile.get("deck_id")
+            if deck_id:
+                index = self.deck_combo.findData(deck_id)
+                if index < 0:
+                    # Keep the choice visible instead of silently widening it to all decks.
+                    self.deck_combo.addItem(_DELETED_DECK, deck_id)
+                    index = self.deck_combo.count() - 1
+                self.deck_combo.setCurrentIndex(index)
             self.word_field_combo.setCurrentText(self.profile["word_field"])
             self.frequency_field_combo.setCurrentText(self.profile["frequency_field"])
             self.image_field_combo.setCurrentText(self.profile["image_field"])
@@ -179,6 +199,7 @@ class ProfileEditDialog(QDialog):
 
         result_profile = {
             "note_type": self.note_type_combo.currentText(),
+            "deck_id": self.deck_combo.currentData(),
             "word_field": self.word_field_combo.currentText(),
             "frequency_field": self.frequency_field_combo.currentText(),
             "image_field": self.image_field_combo.currentText(),
@@ -192,6 +213,9 @@ class ProfileEditDialog(QDialog):
         conflict = fetcher.field_conflict(result_profile)
         if conflict:
             showWarning(conflict)
+            return
+        if any(profiles.same_scope(result_profile, other) for other in self.others):
+            showWarning("Another profile already covers this Note Type and deck. Edit that one, or choose another deck.")
             return
         self.result_profile = result_profile
         self.accept()
@@ -263,7 +287,7 @@ class SettingsDialog(QDialog):
             self.profile_list.addItem(item)
 
     def _add_profile(self) -> None:
-        dlg = ProfileEditDialog(self)
+        dlg = ProfileEditDialog(self, others=self.cfg["profiles"])
         if dlg.exec():
             self.cfg["profiles"].append(dlg.result_profile)
             self._reload_profile_list()
@@ -272,7 +296,8 @@ class SettingsDialog(QDialog):
         row = self.profile_list.currentRow()
         if row < 0:
             return
-        dlg = ProfileEditDialog(self, self.cfg["profiles"][row])
+        others = [p for i, p in enumerate(self.cfg["profiles"]) if i != row]
+        dlg = ProfileEditDialog(self, self.cfg["profiles"][row], others)
         if dlg.exec():
             self.cfg["profiles"][row] = dlg.result_profile
             self._reload_profile_list()
