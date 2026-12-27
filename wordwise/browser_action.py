@@ -28,7 +28,7 @@ def _want_cancel() -> bool:
         return False
 
 
-def _show_summary(summary: bulk.BulkSummary, overwrite: bool, total: int) -> None:
+def _show_summary(parent, summary: bulk.BulkSummary, overwrite: bool, total: int) -> None:
     mode = "overwrite existing values" if overwrite else "skip existing values"
     heading = (
         f"Wordwise fetch cancelled after {summary.notes_processed}/{total} notes."
@@ -76,23 +76,24 @@ def _show_summary(summary: bulk.BulkSummary, overwrite: bool, total: int) -> Non
         )
     if summary.updated_image:
         text += "\n\nPhotos provided by Pexels (www.pexels.com) and Pixabay (pixabay.com)."
-    showInfo(text)
+    showInfo(text, parent=parent)
 
 
 def _fetch_selected(browser: Browser) -> None:
     note_ids = browser.selected_notes()
     if not note_ids:
-        showWarning("No notes selected.")
+        showWarning("No notes selected.", parent=browser)
         return
 
     cfg = config_schema.get_config()
     if not cfg["profiles"]:
-        showWarning("No Wordwise profiles configured. Use Tools ▸ Wordwise Settings… first.")
+        showWarning("No Wordwise profiles configured. Use Tools ▸ Wordwise Settings… first.", parent=browser)
         return
     if not cfg["pexels_api_key"] and not cfg["pixabay_api_key"]:
         showWarning(
             "No Pexels or Pixabay API key configured. Other fields will still be fetched, "
-            "but images will be skipped until you add at least one key in Tools ▸ Wordwise Settings…."
+            "but images will be skipped until you add at least one key in Tools ▸ Wordwise Settings….",
+            parent=browser,
         )
 
     auto_fill.stop()
@@ -105,7 +106,7 @@ def _start_bulk_fetch(parent, note_ids, cfg, overwrite: bool, misses: Misses, re
     def on_success(summary: bulk.BulkSummary) -> None:
         refresh()
         mw.update_undo_actions()
-        _show_summary(summary, overwrite, len(note_ids))
+        _show_summary(parent, summary, overwrite, len(note_ids))
 
     QueryOp(
         parent=parent,
@@ -131,7 +132,7 @@ def _on_scan_done(found: scan.ScanResult, cfg, misses: Misses) -> None:
     if found.problems:
         problems = "\n\nNot scanned (fix in Tools ▸ Wordwise Settings…):\n" + "\n".join(found.problems)
     if not found.note_ids:
-        showInfo("Wordwise: there are no missing fields to fill." + _left_out(found) + problems)
+        showInfo("Wordwise: there are no missing fields to fill." + _left_out(found) + problems, parent=mw)
         return
 
     counts = "\n".join(f"{name}: {count}" for name, count in found.blank_counts.items())
@@ -149,7 +150,7 @@ def _on_scan_done(found: scan.ScanResult, cfg, misses: Misses) -> None:
             f"Each takes up to 2 requests, and {forvo.requests_left()} of today's {forvo.DAILY_LIMIT} are left."
         )
     text += _left_out(found) + problems + "\n\nFill them now? Existing values are never changed."
-    if askUser(text):
+    if askUser(text, parent=mw):
         _start_bulk_fetch(mw, found.note_ids, cfg, False, misses, mw.reset)
 
 
@@ -159,7 +160,7 @@ def fill_missing_fields() -> None:
         return
     cfg = config_schema.get_config()
     if not cfg["profiles"]:
-        showWarning("No Wordwise profiles configured. Use Tools ▸ Wordwise Settings… first.")
+        showWarning("No Wordwise profiles configured. Use Tools ▸ Wordwise Settings… first.", parent=mw)
         return
     auto_fill.stop()
     misses = Misses()

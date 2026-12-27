@@ -192,10 +192,10 @@ class ProfileEditDialog(QDialog):
 
     def _accept(self) -> None:
         if not self.note_type_combo.currentText():
-            showWarning("Choose a Note Type.")
+            showWarning("Choose a Note Type.", parent=self)
             return
         if not self.path_edit.text().strip():
-            showWarning("Choose a frequency list file.")
+            showWarning("Choose a frequency list file.", parent=self)
             return
         image_search_field = self.image_search_field_combo.currentText()
         if image_search_field == _SAME_AS_WORD_FIELD:
@@ -210,7 +210,7 @@ class ProfileEditDialog(QDialog):
             audio_field = ""
         audio_language = self.audio_language_edit.text().strip()
         if audio_field and not audio_language:
-            showWarning("Enter a pronunciation language, e.g. de.")
+            showWarning("Enter a pronunciation language, e.g. de.", parent=self)
             return
 
         result_profile = {
@@ -229,10 +229,10 @@ class ProfileEditDialog(QDialog):
         }
         conflict = fetcher.field_conflict(result_profile)
         if conflict:
-            showWarning(conflict)
+            showWarning(conflict, parent=self)
             return
         if any(profiles.same_scope(result_profile, other) for other in self.others):
-            showWarning("Another profile already covers this Note Type and deck. Edit that one, or choose another deck.")
+            showWarning("Another profile already covers this Note Type and deck. Edit that one, or choose another deck.", parent=self)
             return
         self.result_profile = result_profile
         self.accept()

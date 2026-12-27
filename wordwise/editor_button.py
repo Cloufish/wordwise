@@ -14,10 +14,13 @@ from .misses import Misses
 def _on_success(editor: Editor, result: fetcher.FetchResult) -> None:
     if result.missing_fields:
         names = ", ".join(result.missing_fields)
-        showWarning(f"This note type has no field named: {names}. Update the profile in Tools ▸ Wordwise Settings….")
+        showWarning(
+            f"This note type has no field named: {names}. Update the profile in Tools ▸ Wordwise Settings….",
+            parent=editor.parentWindow,
+        )
         return
     if result.skipped_no_word:
-        tooltip("Wordwise: word field is empty, nothing to fetch.")
+        tooltip("Wordwise: word field is empty, nothing to fetch.", parent=editor.parentWindow)
         return
 
     if editor.note.id:
@@ -39,7 +42,7 @@ def _on_success(editor: Editor, result: fetcher.FetchResult) -> None:
             parts.append("failed (" + "; ".join(errors) + ")")
         else:
             parts.append("nothing new (already filled or not found)")
-    tooltip("Wordwise: " + ", ".join(parts))
+    tooltip("Wordwise: " + ", ".join(parts), parent=editor.parentWindow)
 
 
 def _fetch_current_note(editor: Editor) -> None:
@@ -56,7 +59,8 @@ def _fetch_current_note(editor: Editor) -> None:
     if profile is None:
         showWarning(
             f'No Wordwise profile configured for note type "{note_type_name}" in this deck. '
-            "Use Tools ▸ Wordwise Settings… to add one."
+            "Use Tools ▸ Wordwise Settings… to add one.",
+            parent=editor.parentWindow,
         )
         return
 
