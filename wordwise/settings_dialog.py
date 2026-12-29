@@ -24,7 +24,7 @@ from aqt.qt import (
 )
 from aqt.utils import showWarning
 
-from . import config_schema, dictionary, fetcher, forms, profiles
+from . import config_schema, dictionary, fetcher, languages, profiles
 
 _NONE = "(none)"
 _ALL_DECKS = "(all decks)"
@@ -85,10 +85,26 @@ def _group(title: str, *rows, hint: str = "") -> QGroupBox:
     return group
 
 
-def _language_edit() -> QLineEdit:
-    edit = QLineEdit()
-    edit.setPlaceholderText("e.g. de, fr, es, ja…")
-    return edit
+class _LanguageBox(QComboBox):
+    """The languages Wordwise knows. Codes of others can be typed in."""
+
+    def __init__(self, code: str = "", placeholder: str = ""):
+        super().__init__()
+        self.setEditable(True)
+        self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        # Completing what is typed would turn the code "fi" into a language that starts with it.
+        self.setCompleter(None)
+        for known in languages.KNOWN:
+            self.addItem(languages.label(known))
+        self.lineEdit().setPlaceholderText(placeholder)
+        self.set_code(code)
+
+    def code(self) -> str:
+        return languages.code_from(self.currentText())
+
+    def set_code(self, code: str) -> None:
+        self.setCurrentIndex(self.findText(languages.label(code)))
+        self.setEditText(languages.label(code))
 
 
 class ProfileEditDialog(QDialog):
@@ -114,10 +130,9 @@ class ProfileEditDialog(QDialog):
         combos: Dict[str, QComboBox] = {key: QComboBox() for key in _FIELDS}
         self.field_combos = combos
 
-        self.language_edit = _language_edit()
-        self.audio_language_edit = _language_edit()
-        self.audio_language_edit.setPlaceholderText("same as the words")
-        self.translation_language_edit = _language_edit()
+        self.language_box = _LanguageBox(dictionary.DEFAULT_LANGUAGE)
+        self.audio_language_box = _LanguageBox(placeholder="same as the words")
+        self.translation_language_box = _LanguageBox("en")
 
         self.path_edit = QLineEdit()
         self.path_edit.setPlaceholderText("Hermit Dave .txt, or a .json array of words")
@@ -141,7 +156,7 @@ class ProfileEditDialog(QDialog):
             _group(
                 "Fields to read",
                 ("Word:", combos["word_field"]),
-                ("Language of the words:", self.language_edit),
+                ("Language of the words:", self.language_box),
                 ("Definition:", combos["image_search_field"]),
                 ("Sentence:", combos["sentence_field"]),
                 hint="Images are searched with the first meaning in the definition, or else with the word. "
@@ -157,18 +172,18 @@ class ProfileEditDialog(QDialog):
                 ("Gender:", combos["gender_field"]),
                 ("IPA:", combos["ipa_field"]),
                 (
-                    f"Irregular forms ({', '.join(forms.LANGUAGES)}):",
+                    "Irregular forms:",
                     _row(combos["forms_field_1"], combos["forms_field_2"], combos["forms_field_3"]),
                 ),
-                ("Pronunciation, Forvo language:", _row(combos["audio_field"], self.audio_language_edit)),
-                ("Translation of the sentence, into:", _row(combos["translation_field"], self.translation_language_edit)),
+                ("Pronunciation, Forvo language:", _row(combos["audio_field"], self.audio_language_box)),
+                ("Translation of the sentence, into:", _row(combos["translation_field"], self.translation_language_box)),
+                hint="The IPA field also gets pinyin for Chinese, kana for Japanese and the vowelled spelling for "
+                "Arabic. Gender and irregular forms stay blank in languages that don't have them.",
             )
         )
         layout.addWidget(buttons)
         self.setLayout(layout)
 
-        self.language_edit.setText(dictionary.DEFAULT_LANGUAGE)
-        self.translation_language_edit.setText("en")
         if self.profile:
             self._show(self.profile)
         else:
@@ -188,9 +203,9 @@ class ProfileEditDialog(QDialog):
             self.deck_combo.setCurrentIndex(index)
         for key, combo in self.field_combos.items():
             combo.setCurrentText(profile.get(key) or _NONE)
-        self.language_edit.setText(profile.get("gender_language") or dictionary.DEFAULT_LANGUAGE)
-        self.audio_language_edit.setText(profile.get("audio_language") or "")
-        self.translation_language_edit.setText(profile.get("translation_language") or "en")
+        self.language_box.set_code(profile.get("gender_language") or dictionary.DEFAULT_LANGUAGE)
+        self.audio_language_box.set_code(profile.get("audio_language") or "")
+        self.translation_language_box.set_code(profile.get("translation_language") or "en")
         self.path_edit.setText(profile["frequency_list_path"])
 
     def _reload_fields(self, note_type_name: str) -> None:
@@ -214,15 +229,15 @@ class ProfileEditDialog(QDialog):
             return
         fields = {key: combo.currentText() for key, combo in self.field_combos.items()}
         fields = {key: "" if name == _NONE else name for key, name in fields.items()}
-        language = self.language_edit.text().strip().lower() or dictionary.DEFAULT_LANGUAGE
+        language = self.language_box.code() or dictionary.DEFAULT_LANGUAGE
         result_profile = {
             "name": self.name_edit.text().strip(),
             "note_type": self.note_type_combo.currentText(),
             "deck_id": self.deck_combo.currentData(),
             **fields,
             "gender_language": language,
-            "audio_language": self.audio_language_edit.text().strip() or language,
-            "translation_language": self.translation_language_edit.text().strip(),
+            "audio_language": self.audio_language_box.code() or language,
+            "translation_language": self.translation_language_box.code(),
             "frequency_list_path": self.path_edit.text().strip(),
         }
         if fields["frequency_field"] and not result_profile["frequency_list_path"]:
@@ -232,7 +247,7 @@ class ProfileEditDialog(QDialog):
             showWarning(f"Choose the Sentence field to translate, or set Translation to {_NONE}.", parent=self)
             return
         if fields["translation_field"] and not result_profile["translation_language"]:
-            showWarning("Enter a language to translate into, e.g. en.", parent=self)
+            showWarning("Choose a language to translate into.", parent=self)
             return
         conflict = fetcher.field_conflict(result_profile)
         if conflict:

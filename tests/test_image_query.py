@@ -56,5 +56,15 @@ def test_images_are_searched_by_the_word_without_a_definition(col, profile, monk
     assert searched(col, profile, monkeypatch, Word="Haus", Definition="<br>") == ["Haus"]
 
 
+def test_sites_are_told_the_language_only_when_the_word_is_searched(col, profile, monkeypatch):
+    profile["image_search_field"] = "Definition"
+    asked = []
+    monkeypatch.setattr(images, "search_and_download", lambda *args: asked.append(args) or images.ImageResult())
+    for definition in ("house", ""):
+        note = make_note(col, Word="Haus", Definition=definition)
+        fetcher.fetch_for_note(col, note, profile, CFG, misses.Misses())
+    assert [(query, language) for query, _, _, language in asked] == [("house", ""), ("Haus", "de")]
+
+
 def test_lines_in_the_word_field_are_not_glued_together():
     assert text.plain_text("das<br>Haus") == "das Haus"

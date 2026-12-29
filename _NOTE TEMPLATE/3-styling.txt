@@ -1,3 +1,8 @@
+/* ---------- Text size: change it here, everything else scales with it ---------- */
+
+.card { --size: 20px; }                                  /* computer */
+@media (max-width: 639px) { .card { --size: 15px; } }    /* phone */
+
 /* ---------- Colours: change them here ---------- */
 
 .card {
@@ -57,14 +62,27 @@
 }
 
 /* ---------- Typefaces ----------
-   The four files come with vocabulary-covers.apkg and live in Anki's media folder.
-   Headword: Grenze, by Omnibus-Type. Text and phonetics: a renamed subset of
+   The six files come with vocabulary-covers.apkg and live in Anki's media folder.
+   Headword: Grenze, by Omnibus-Type. Text, phonetics and Greek: renamed subsets of
    Gentium Book Plus, by SIL. Both use the SIL Open Font License 1.1. */
 
 @font-face { font-family: "Vocab Word"; font-weight: 600; src: url("_vocab-word.woff2") format("woff2"); }
 @font-face { font-family: "Vocab Text"; font-weight: 400; src: url("_vocab-text.woff2") format("woff2"); }
 @font-face { font-family: "Vocab Text"; font-weight: 400; font-style: italic; src: url("_vocab-text-italic.woff2") format("woff2"); }
 @font-face { font-family: "Vocab Text"; font-weight: 700; src: url("_vocab-text-bold.woff2") format("woff2"); }
+
+/* Greek letters, for words and text alike */
+@font-face { font-family: "Vocab Word"; font-weight: 600; src: url("_vocab-greek-bold.woff2") format("woff2"); unicode-range: U+370-3FF, U+1F00-1FFF; }
+@font-face { font-family: "Vocab Text"; font-weight: 400; src: url("_vocab-greek.woff2") format("woff2"); unicode-range: U+370-3FF, U+1F00-1FFF; }
+@font-face { font-family: "Vocab Text"; font-weight: 700; src: url("_vocab-greek-bold.woff2") format("woff2"); unicode-range: U+370-3FF, U+1F00-1FFF; }
+
+/* These have too many letters for a file, so they use what your computer or phone has:
+   the first typeface in the list that is installed. */
+.card { --script: Georgia; }
+.label:lang(ja) { --script: "Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", "Yu Gothic Medium", "Yu Gothic"; }
+.label:lang(zh) { --script: "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", "Microsoft YaHei"; }
+.label:lang(ko) { --script: "Noto Serif KR", "Noto Serif CJK KR", "Nanum Myeongjo", "AppleMyungjo", "Malgun Gothic"; }
+.label:lang(ar) { --script: "Noto Naskh Arabic", "Amiri", "Scheherazade New", "Sakkal Majalla", "Geeza Pro", "Traditional Arabic"; }
 
 /* ---------- Page and patterned cover ---------- */
 
@@ -74,7 +92,7 @@
   isolation: isolate;
   background-color: var(--cover);
   color: var(--ink);
-  font: 20px/1.45 "Vocab Text", Georgia, "Noto Serif", serif;
+  font: var(--size)/1.45 "Vocab Text", Georgia, "Noto Serif", serif;
   text-align: center;
 }
 
@@ -104,12 +122,13 @@
 .label {
   width: calc(100% - 28px);
   max-width: 600px;
-  margin: 28px auto;
-  padding: 28px var(--pad) 30px;
+  margin: 1.4em auto;
+  padding: 1.4em var(--pad) 1.5em;
   background-color: var(--paper);
   border-radius: 4px;
   box-shadow: inset 0 0 0 7px var(--paper), inset 0 0 0 8px var(--line),
               0 1px 2px rgba(0, 0, 0, .3), 0 14px 30px -14px rgba(0, 0, 0, .55);
+  font-family: "Vocab Text", var(--script), Georgia, "Noto Serif", serif;
   overflow-wrap: break-word;
 }
 /* On the answer side the question sits inside the longer label */
@@ -119,39 +138,52 @@
 
 /* ---------- Question ---------- */
 
-.ask { font-size: 16px; line-height: 1.3; color: var(--soft); }
+.ask { font-size: .8em; line-height: 1.3; color: var(--soft); }
 
-.sentence { margin-top: 14px; font-size: 23px; line-height: 1.4; text-wrap: balance; }
-.sentence.alone { font-size: 29px; }
+.sentence { margin-top: .6em; font-size: 1.15em; line-height: 1.4; text-wrap: balance; }
+.sentence.alone { font-size: 1.45em; }
 .sentence b, .sentence strong, .sentence u, .sentence mark {
   font-weight: inherit;
   color: inherit;
   background: none;
   text-decoration: underline;
   text-decoration-color: var(--accent);
-  text-decoration-thickness: 3px;
-  text-underline-offset: 5px;
+  text-decoration-thickness: .13em;
+  text-underline-offset: .3em;
+  text-decoration-skip-ink: none;   /* one unbroken line, also under g, j and y */
 }
 
 .word {
-  margin-top: 20px;
-  font: 600 50px/1.05 "Vocab Word", Georgia, "Noto Serif", serif;
+  margin-top: var(--size);
+  font: 600 2.5em/1.05 "Vocab Word", var(--script), Georgia, "Noto Serif", serif;
   color: var(--word);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
+/* Characters fill their whole square, and lines end between words where the browser knows how */
+.sentence:lang(ja), .sentence:lang(zh), .sentence:lang(ko) { line-height: 1.6; }
+.sentence:lang(ja) { word-break: auto-phrase; }
+.sentence:lang(ko), .word:lang(ko) { word-break: keep-all; }
+.word:lang(ja), .word:lang(zh), .word:lang(ko) { font-size: 2.3em; line-height: 1.25; }
+
+/* Arabic is small for its size, and vowel marks need room above and below */
+.sentence:lang(ar) { font-size: 1.5em; line-height: 1.8; }
+.sentence.alone:lang(ar) { font-size: 1.8em; }
+.word:lang(ar) { line-height: 1.6; }
+.sentence:lang(ar) b, .sentence:lang(ar) strong, .sentence:lang(ar) u, .sentence:lang(ar) mark { text-underline-offset: .45em; }
+
 /* Sentence sound, phonetics, word sound */
-.sounds { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 14px; color: var(--soft); }
-.sounds > span { margin-top: 10px; }
+.sounds { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: .7em; color: var(--soft); }
+.sounds > span { margin-top: .5em; }
 
 .replay-button { display: inline-flex; vertical-align: middle; }
-.replay-button svg { width: 34px; height: 34px; }
+.replay-button svg { width: 1.7em; height: 1.7em; }
 .replay-button svg circle { fill: var(--accent); stroke: var(--accent); stroke-width: 3; }
 .replay-button svg path { fill: var(--paper); transform: scale(.6); transform-origin: 34px 32px; }
-.sounds .replay-button { margin: -6px; padding: 6px; }                   /* bigger area to tap */
+.sounds .replay-button { margin: -8px; padding: 8px; }                   /* bigger area to tap */
 .sounds .replay-button span { display: block; padding: 0; }
-.sounds .replay-button svg { display: block; }
+.sounds .replay-button svg { display: block; min-width: 0; min-height: 0; }
 /* The first of several is the sentence: an outline, so you can tell it from the word */
 .sounds > span:first-child:not(:last-child) .replay-button svg circle { fill: none; }
 .sounds > span:first-child:not(:last-child) .replay-button svg path { fill: var(--accent); }
@@ -159,71 +191,76 @@
 /* ---------- Answer ---------- */
 
 .band {
-  margin: 24px calc(-1 * var(--pad)) 0;
+  margin: 1.5em calc(-1 * var(--pad)) 0;
   min-height: 8px;
   background-color: var(--cover);
   color: #fff;
-  font-size: 16px;
-  line-height: 30px;
-  scroll-margin-top: 130px;   /* keeps the word in view when Anki scrolls to the answer */
+  font-size: .8em;
+  line-height: 1.9;
+  scroll-margin-top: 8em;     /* keeps the word in view when Anki scrolls to the answer */
 }
 
-.answer { display: flex; flex-direction: column; padding-top: 22px; }
+.answer { display: flex; flex-direction: column; padding-top: 1.1em; }
 
-/* Definitions (div) and translation (section) */
 .meaning {
   counter-reset: sense;
   width: -webkit-fit-content;
   width: fit-content;
   max-width: 100%;
-  margin: 0 auto -12px;
-  font-size: 21px;
-  text-align: left;
+  margin: 0 auto -.6em;
+  font-size: 1.05em;
+  text-align: start;
 }
-.meaning > * { margin-bottom: 12px; }
-.meaning > div { counter-increment: sense; position: relative; padding-left: 30px; text-wrap: pretty; }
+.meaning > div { counter-increment: sense; position: relative; margin-bottom: .6em; padding-inline-start: 1.4em; text-align: start; text-wrap: pretty; }
 .meaning > div::before {
   content: counter(sense);
   position: absolute;
   top: 0;
-  left: 4px;
-  font: 600 24px/1.27 "Vocab Word", Georgia, "Noto Serif", serif;
+  inset-inline-start: .2em;
+  font: 600 1.14em/1.27 "Vocab Word", Georgia, "Noto Serif", serif;
   color: var(--accent);
 }
-.meaning > section { font-size: 20px; font-style: italic; color: var(--accent); text-align: center; text-wrap: balance; }
 /* A single definition is centred and needs no number */
-.meaning > div:only-of-type { padding-left: 0; font-size: 24px; line-height: 1.35; text-align: center; text-wrap: balance; }
-.meaning > div:only-of-type::before { content: none; }
-/* With two definitions the translation lines up under them */
-.meaning > div:nth-of-type(2) ~ section { padding-left: 30px; text-align: left; }
+.meaning > div:only-child { padding-inline-start: 0; text-align: center; text-wrap: balance; }
+.meaning > div:only-child::before { content: none; }
 
-.picture { order: 1; margin-top: 20px; }
+.picture { order: 1; margin-top: 1em; }
 .picture img { max-width: 100%; max-height: 240px; border-radius: 3px; vertical-align: top; mix-blend-mode: multiply; }
 .nightMode .picture img, .night_mode .picture img { background-color: #ece7e0; mix-blend-mode: normal; }
 
-.forms { display: flex; }
+/* Forms that don't fit side by side move to the next row, so no word is ever split */
+.forms { display: flex; flex-wrap: wrap; overflow: hidden; }
 .forms > div {
   flex: 1 1 auto;
-  min-width: 0;
-  margin-top: 20px;
-  padding: 14px 8px 0;
+  max-width: 100%;
+  margin: .9em 0 0 -1px;
+  padding: .6em .4em 0;
   border-top: 1px solid var(--line);
-  font: 600 23px/1.15 "Vocab Word", Georgia, "Noto Serif", serif;
+  background: linear-gradient(var(--line), var(--line)) 0 .6em / 1px 100% no-repeat;
+  font: 600 1.1em/1.15 "Vocab Word", var(--script), Georgia, "Noto Serif", serif;
 }
-.forms > div + div { background: linear-gradient(var(--line), var(--line)) 0 14px / 1px 100% no-repeat; }
+.forms:lang(ar) > div { font-size: 1.4em; line-height: 1.6; }
+
+/* The translated sentence closes the card */
+.translation {
+  margin-top: 1em;
+  padding-top: .8em;
+  border-top: 1px solid var(--line);
+  font-size: .95em;
+  font-style: italic;
+  color: var(--accent);
+  text-wrap: balance;
+}
 
 /* Very narrow phones */
-@media (max-width: 359px) {
-  .card { --pad: 22px; }
-  .forms > div { padding-left: 5px; padding-right: 5px; font-size: 20px; }
-}
+@media (max-width: 359px) { .card { --pad: 22px; } }
 
 /* Wide windows: picture beside the meaning */
 @media (min-width: 640px) {
   .answer { flex-direction: row; align-items: center; justify-content: center; }
   .picture { flex: none; max-width: 46%; margin-top: 4px; }
   .picture + .meaning { flex: 0 1 auto; min-width: 0; margin-left: 0; margin-right: 0; }
-  .picture + .meaning > div, .picture + .meaning > section { margin-right: 32px; text-align: left; }
+  .picture + .meaning > div { margin-right: 32px; text-align: start; }
 }
 
 /* ---------- The reveal: yellow turns into the gender's colour ---------- */

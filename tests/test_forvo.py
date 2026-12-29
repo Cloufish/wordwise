@@ -3,6 +3,7 @@ import json
 import threading
 import time
 import urllib.error
+import urllib.parse
 from datetime import datetime, timezone
 
 import pytest
@@ -192,3 +193,18 @@ def test_daily_limit_holds_when_two_fetches_run_at_once(monkeypatch):
         thread.join()
     assert len(requests) == 9  # Each lookup keeps one request for the download.
     assert forvo.requests_left() == 1
+
+
+@pytest.mark.parametrize(
+    "word, language, asked",
+    [
+        ("der Hund", "de", "/word/Hund/language/de/"),
+        ("كِتَاب", "ar", "/word/كتاب/language/ar/"),
+        ("お 茶[ちゃ]", "ja", "/word/お茶/language/ja/"),
+        ("casa", "pt-br", "/word/casa/language/pt/"),
+    ],
+)
+def test_forvo_is_asked_for_the_word_as_dictionaries_list_it(col, audio_profile, forvo_api, word, language, asked):
+    profile = {**audio_profile, "gender_language": language, "audio_language": language}
+    fetch(col, make_note(col, Word=word), profile)
+    assert asked in urllib.parse.unquote(next(url for url in forvo_api["urls"] if "forvo.com" in url))

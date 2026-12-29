@@ -7,9 +7,11 @@ package stands in for it here.
 import importlib
 import io
 import json
+import re
 import sys
 import types
 import urllib.error
+import urllib.parse
 from pathlib import Path
 
 import anki.lang
@@ -57,17 +59,29 @@ def user_files(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def api(monkeypatch):
-    """Fake network: set api["response"] to a dict, or an exception to raise."""
+    """Fake network: set api["response"] to a dict, or an exception to raise.
+
+    It can also be a function that gets the word and returns one of those. Wiktionary's
+    pages come from api["pages"], by title.
+    """
     state = {
         "response": {"entries": [{"partOfSpeech": "noun", "senses": [{"tags": ["neuter"]}]}]},
+        "pages": {},
         "urls": [],
     }
 
     def open_url(request, timeout=15):
         state["urls"].append(request.full_url)
-        if isinstance(state["response"], Exception):
-            raise state["response"]
-        return io.BytesIO(json.dumps(state["response"]).encode())
+        word = urllib.parse.unquote(re.split("[/=]", request.full_url)[-1])
+        if "wiktionary.org" in request.full_url:
+            page = state["pages"].get(word) or urllib.error.HTTPError("http://x", 404, "Not Found", {}, None)
+            if isinstance(page, Exception):
+                raise page
+            return io.BytesIO(page.encode())
+        response = state["response"](word) if callable(state["response"]) else state["response"]
+        if isinstance(response, Exception):
+            raise response
+        return io.BytesIO(json.dumps(response).encode())
 
     monkeypatch.setattr(net, "open_url", open_url)
     monkeypatch.setattr(images, "search_and_download", lambda *args: images.ImageResult(data=b"jpeg"))

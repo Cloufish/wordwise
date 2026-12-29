@@ -12,7 +12,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
-from . import net, storage
+from . import languages, net, storage
 
 PEXELS_SEARCH_URL = "https://api.pexels.com/v1/search"
 PIXABAY_SEARCH_URL = "https://pixabay.com/api/"
@@ -134,7 +134,7 @@ def _download(image_url: str) -> ImageResult:
     return ImageResult(data=data, error=error)
 
 
-def _search_pexels(query: str, api_key: str) -> ImageResult:
+def _search_pexels(query: str, api_key: str, locale: str) -> ImageResult:
     if not api_key:
         return ImageResult(error="no Pexels API key configured")
     wait = pexels_wait()
@@ -142,9 +142,11 @@ def _search_pexels(query: str, api_key: str) -> ImageResult:
         minutes = math.ceil(wait / 60)
         return ImageResult(error=f"limit of {PEXELS_HOURLY_LIMIT} searches an hour reached, try again in {minutes} min")
 
-    parameters = urllib.parse.urlencode({"query": query, "per_page": 1, "orientation": "landscape"})
+    parameters = {"query": query, "per_page": 1, "orientation": "landscape"}
+    if locale:
+        parameters["locale"] = locale
     request = urllib.request.Request(
-        f"{PEXELS_SEARCH_URL}?{parameters}",
+        f"{PEXELS_SEARCH_URL}?{urllib.parse.urlencode(parameters)}",
         headers={"Authorization": api_key, "User-Agent": net.USER_AGENT},
     )
     _pexels_rate_limiter.wait()
@@ -164,22 +166,22 @@ def _search_pexels(query: str, api_key: str) -> ImageResult:
     return _download(image_url)
 
 
-def _search_pixabay(query: str, api_key: str) -> ImageResult:
+def _search_pixabay(query: str, api_key: str, language: str) -> ImageResult:
     if not api_key:
         return ImageResult(error="no Pixabay API key configured")
 
-    parameters = urllib.parse.urlencode(
-        {
-            "key": api_key,
-            "q": query,
-            "image_type": "photo",
-            "orientation": "horizontal",
-            "safesearch": "true",
-            "per_page": _PIXABAY_MIN_PER_PAGE,
-        }
-    )
+    parameters = {
+        "key": api_key,
+        "q": query,
+        "image_type": "photo",
+        "orientation": "horizontal",
+        "safesearch": "true",
+        "per_page": _PIXABAY_MIN_PER_PAGE,
+    }
+    if language:
+        parameters["lang"] = language
     request = urllib.request.Request(
-        f"{PIXABAY_SEARCH_URL}?{parameters}",
+        f"{PIXABAY_SEARCH_URL}?{urllib.parse.urlencode(parameters)}",
         headers={"User-Agent": net.USER_AGENT},
     )
     _pixabay_rate_limiter.wait()
@@ -204,9 +206,12 @@ def _shorten(query: str) -> str:
     return query[: _MAX_QUERY_LENGTH + 1].rsplit(" ", 1)[0][:_MAX_QUERY_LENGTH]
 
 
-def search_and_download(query: str, pexels_api_key: str, pixabay_api_key: str) -> ImageResult:
+def search_and_download(query: str, pexels_api_key: str, pixabay_api_key: str, language: str = "") -> ImageResult:
     """Search for an image: Pexels first, Pixabay as a fallback if Pexels finds
     nothing (missing key, limit reached, no results, or a request error).
+
+    `language` is the code of the language the query is in. Without it, both sites
+    expect English.
 
     If neither has one, the result's error describes why each one failed, so
     failures are never silent.
@@ -221,10 +226,10 @@ def search_and_download(query: str, pexels_api_key: str, pixabay_api_key: str) -
         return ImageResult(error="no word to search for")
 
     with _pexels_lock:
-        pexels = _search_pexels(query, pexels_api_key)
+        pexels = _search_pexels(query, pexels_api_key, languages.get(language).pexels)
     if pexels.data:
         return pexels
-    pixabay = _search_pixabay(query, pixabay_api_key)
+    pixabay = _search_pixabay(query, pixabay_api_key, languages.get(language).pixabay)
 
     errors = [f"Pexels: {pexels.error}"]
     if pixabay.error:

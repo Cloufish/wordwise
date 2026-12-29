@@ -11,6 +11,8 @@ every language it covers:
 Languages are free-text ISO 639-1/639-3 codes, e.g. "de". A word can have several
 entries, such as German "See" (der See: lake, die See: sea) or French "être" (to be,
 and a being). What the card's definition says helps to pick the right one.
+
+For Chinese and Japanese, Wiktionary itself is asked first where the entries are.
 """
 
 from __future__ import annotations
@@ -21,9 +23,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Collection, List, NamedTuple, Optional, Set, Tuple
+from typing import Collection, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from . import net
+from . import languages, net, readings, text, wiktionary
 
 API_BASE = "https://freedictionaryapi.com/api/v1/entries"
 DEFAULT_LANGUAGE = "de"
@@ -35,6 +37,8 @@ _WAITS = (3, 6)
 _GENDER_TAGS = ("masculine", "feminine", "neuter")
 # Senses that say little about the word itself: "clipping of Handspiel".
 _SIDE_SENSES = {"alt of", "form of", "archaic", "obsolete"}
+# Whose pronunciation to use where the dictionary lists several. Otherwise the first one.
+_ACCENTS = {"pt": {"Portugal"}, "pt-br": {"Brazil"}, "zh": {"Mandarin", "Standard Chinese"}}
 _COMMON_WORDS = {"a", "an", "the", "of", "to", "be", "or", "and", "in", "on", "at", "for", "with", "by", "as", "is"}
 
 
@@ -49,17 +53,53 @@ class Reply(NamedTuple):
     answered: bool = False
     # Too many requests: the next word would be refused as well.
     refused: bool = False
+    # Japanese only: how the word can be read. Each entry says which one it is in romaji.
+    kana: Sequence[str] = ()
 
 
 def look_up(word: str, language: str) -> Reply:
-    url = f"{API_BASE}/{urllib.parse.quote(language)}/{urllib.parse.quote(word, safe='')}"
-    request = urllib.request.Request(url, headers={"User-Agent": net.USER_AGENT})
+    """The word's entries, also if the dictionary has them under another spelling."""
+    base = languages.base(language)
+    shorter = text.shorter(word, language)
+    spellings: Sequence[str] = [word]
+    kana: Sequence[str] = ()
+    if base in wiktionary.LANGUAGES:
+        page = _patiently(lambda: wiktionary.read(word, base))
+        if page.error:
+            return Reply(word, language, error=page.error, refused=page.refused)
+        spellings, kana = page.spellings, page.kana
+    elif base == "ar" and shorter:
+        # With its article, a word can be listed as something else: الكتاب, the Quran.
+        spellings = [word, shorter]
+
+    found: List[Reply] = []
+    for spelling in spellings:
+        reply = _look_up(spelling, language)
+        if not reply.answered:
+            return reply
+        if reply.entries:
+            found.append(reply)
+    if found:
+        return found[0]._replace(entries=[entry for reply in found for entry in reply.entries], kana=kana)
+    if shorter and shorter not in spellings:
+        return look_up(shorter, language)
+    return Reply(word, language, error=f"no dictionary entry found for '{word}' ({language})", answered=True)
+
+
+def _patiently(ask):
+    """Try again if there were too many requests at once."""
     for wait in _WAITS:
-        reply = _ask(request, word, language)
+        reply = ask()
         if not reply.refused:
             return reply
         time.sleep(wait)
-    return _ask(request, word, language)
+    return ask()
+
+
+def _look_up(word: str, language: str) -> Reply:
+    url = f"{API_BASE}/{urllib.parse.quote(languages.base(language))}/{urllib.parse.quote(word, safe='')}"
+    request = urllib.request.Request(url, headers={"User-Agent": net.USER_AGENT})
+    return _patiently(lambda: _ask(request, word, language))
 
 
 def _ask(request: urllib.request.Request, word: str, language: str) -> Reply:
@@ -75,8 +115,7 @@ def _ask(request: urllib.request.Request, word: str, language: str) -> Reply:
         return Reply(word, language, error=f"network error reaching freedictionaryapi.com: {e.reason}")
     except Exception as e:
         return Reply(word, language, error=f"unexpected error calling freedictionaryapi.com: {e!r}")
-    error = None if entries else f"no dictionary entry found for '{word}' ({language})"
-    return Reply(word, language, entries, error, True)
+    return Reply(word, language, entries, answered=True)
 
 
 def _words(text: str) -> Set[str]:
@@ -141,7 +180,15 @@ def gender(reply: Reply, types: Collection[str], meaning: str = "") -> Tuple[Opt
 def _genders(entry: dict, ignored: Set[str]) -> List[str]:
     senses = [sense.get("tags") or [] for sense in entry.get("senses") or []]
     tags = [tag for tags in senses if not ignored & set(tags) for tag in tags]
-    return [tag for tag in dict.fromkeys(tags) if tag in _GENDER_TAGS]
+    genders = [tag for tag in dict.fromkeys(tags) if tag in _GENDER_TAGS]
+    if genders or (senses and all(ignored & set(tags) for tags in senses)):
+        return genders
+    # Arabic genders come with the vowelled spelling.
+    return [tag for tag in _tags_of_spelling(entry) if tag in _GENDER_TAGS]
+
+
+def _tags_of_spelling(entry: dict) -> List[str]:
+    return next((form["tags"] for form in entry.get("forms") or [] if "canonical" in form["tags"]), [])
 
 
 def ipa(reply: Reply, types: Collection[str], meaning: str = "") -> Tuple[Optional[str], Optional[str]]:
@@ -152,12 +199,38 @@ def ipa(reply: Reply, types: Collection[str], meaning: str = "") -> Tuple[Option
     """
     if reply.error:
         return None, reply.error
+    accent = _ACCENTS.get(reply.language, set())
     for entry in pick(reply, types, meaning):
-        texts = [p.get("text") or "" for p in entry.get("pronunciations") or [] if p.get("type") == "ipa"]
+        listed = [p for p in entry.get("pronunciations") or [] if p.get("type") == "ipa"]
+        fitting = [p for p in listed if accent <= set(p.get("tags") or [])]
+        if not fitting and languages.base(reply.language) != "zh":
+            fitting = listed  # Better than nothing, unless it's another Chinese language.
+        texts = [p.get("text") or "" for p in fitting]
         # A leading hyphen marks only part of a word: "[-tn̩]".
         for pattern in (r"/([^/-][^/]*)/", r"\[([^\]-][^\]]*)\]"):
-            for text in texts:
-                match = re.search(pattern, text)
+            for transcription in texts:
+                match = re.search(pattern, transcription)
                 if match:
                     return f"[{match.group(1)}]", None
     return None, f"no pronunciation listed for '{reply.word}' ({reply.language})"
+
+
+def reading(reply: Reply, types: Collection[str], meaning: str = "") -> str:
+    """How to read a word whose spelling doesn't show it: xuéxí, がっこう or كِتَاب.
+
+    Empty for other languages, and if the dictionary doesn't say.
+    """
+    if reply.error:
+        return ""
+    language = languages.base(reply.language)
+    if language == "zh":
+        return readings.pinyin(ipa(reply, types, meaning)[0] or "")
+    if language not in ("ar", "ja"):
+        return ""
+    for entry in pick(reply, types, meaning):
+        for form in entry.get("forms") or []:
+            if language == "ar" and "canonical" in form["tags"]:
+                return form["word"]
+            if language == "ja" and "romanization" in form["tags"]:
+                return next((kana for kana in reply.kana if readings.is_same(kana, form["word"])), "")
+    return ""

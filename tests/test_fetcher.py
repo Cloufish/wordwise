@@ -218,3 +218,56 @@ def test_offline_dictionary_is_asked_once_per_note(col, full, api):
     result = fetch(col, make_note(col, Word="Haus"), full)
     assert result.gender_error and result.ipa_error and result.forms_error
     assert len(api["urls"]) == 1
+
+
+def in_language(profile, language, **fields):
+    return {**profile, "gender_language": language, "ipa_field": "IPA", "forms_field_1": "Forms 1", **fields}
+
+
+@pytest.mark.parametrize(
+    "language, word, ipa",
+    [
+        ("zh", "學習", "xuéxí [ɕy̯ɛ³⁵ ɕi³⁵]"),
+        ("ar", "كتاب", "كِتَاب [ki.taːb]"),
+        # The word already has its reading.
+        ("ar", "كِتَاب", "[ki.taːb]"),
+        ("it", "l'uomo", "[ˈwɔ.mo]"),
+    ],
+)
+def test_reading_comes_before_the_ipa(col, profile, api, language, word, ipa):
+    api["response"] = lambda word: REPLIES[f"{language}/{word}"]
+    note = make_note(col, Word=word)
+    assert fetch(col, note, in_language(profile, language)).ipa_set
+    assert note["IPA"] == ipa
+
+
+def test_reading_without_ipa(col, profile, api):
+    form = {"word": "شَمْس", "tags": ["canonical", "feminine"]}
+    api["response"] = {"entries": [{"partOfSpeech": "noun", "forms": [form]}]}
+    note = make_note(col, Word="شمس")
+    result = fetch(col, note, in_language(profile, "ar"))
+    assert result.ipa_set and not result.ipa_error
+    assert note["IPA"] == "شَمْس"
+
+
+@pytest.mark.parametrize("language", ["en", "ja", "ko", "vi", "zh"])
+def test_languages_without_gender_are_not_searched_for_it(col, profile, api, language):
+    note = make_note(col, Word="word")
+    result = fetch(col, note, {**profile, "gender_language": language})
+    assert api["urls"] == []
+    assert not result.gender_not_found and not result.errors
+
+
+@pytest.mark.parametrize("language", ["vi", "zh"])
+def test_languages_without_inflection_are_not_searched_for_forms(col, profile, api, language):
+    profile = {**profile, "gender_language": language, "forms_field_1": "Forms 1"}
+    assert not fetch(col, make_note(col, Word="word"), profile).forms_not_found
+    assert api["urls"] == []
+
+
+def test_frequency_of_an_arabic_word_with_vowel_marks(col, profile, tmp_path):
+    path = tmp_path / "ar.txt"
+    path.write_text("في 900\nكتاب 50\n", encoding="utf-8")
+    note = make_note(col, Word="كِتَاب")
+    fetch(col, note, {**profile, "gender_language": "ar", "frequency_list_path": str(path)})
+    assert note["Frequency"] == "2"

@@ -29,8 +29,9 @@ class Profile(TypedDict):
     image_search_field: str
     # Field to write the noun's grammatical gender to.
     gender_field: str
-    # Free-text ISO 639-1/639-3 code (e.g. "de", "fr", "ja") of the language the words
-    # and sentences are in. The name dates from when only the gender needed it.
+    # Code (e.g. "de", "pt-br") of the language the words and sentences are in: one of
+    # languages.KNOWN, or another ISO 639-1/639-3 code. The name dates from when only
+    # the gender needed it.
     gender_language: str
     ipa_field: str
     # Fields for irregular forms, e.g. "geht", "ging" and "ist gegangen".

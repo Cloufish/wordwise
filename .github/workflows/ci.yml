@@ -54,6 +54,17 @@ jobs:
           fi
       # Anki expects the add-on's files at the root of the archive.
       - run: git archive --format=zip -o wordwise.ankiaddon HEAD:wordwise
+      - name: Check that AnkiWeb accepts the package
+        run: |
+          files=$(unzip -Z1 wordwise.ankiaddon)
+          if ! grep -qx __init__.py <<< "$files"; then
+            echo "::error::__init__.py is not at the root of the package"
+            exit 1
+          fi
+          if grep -E '(^|/)(__pycache__|user_files)/|(^|/)meta\.json$|\.pyc$' <<< "$files"; then
+            echo "::error::The package contains files that must not be published"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: wordwise-ankiaddon
@@ -76,3 +87,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+
+  # AnkiWeb has no public API, and its terms don't allow scripts to use the private one:
+  # https://forums.ankiweb.net/t/github-action-to-upload-anki-add-on/70165
+  # So this prepares everything, and a person does the upload.
+  ankiweb:
+    name: Prepare AnkiWeb upload
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write the steps to the run's summary
+        env:
+          REPO: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          {
+            echo "## Upload Wordwise ${GITHUB_REF_NAME#v} to AnkiWeb"
+            echo
+            echo "1. Download [wordwise.ankiaddon]($REPO/releases/download/$GITHUB_REF_NAME/wordwise.ankiaddon)."
+            echo "2. Log in at [ankiweb.net/shared/addons](https://ankiweb.net/shared/addons)."
+            echo "3. For the first release, click **Upload**. After that, open Wordwise's page there and update it."
+            echo "4. Choose the file and enter these details:"
+            echo "   - Title: Wordwise"
+            echo "   - Support page: $REPO/issues"
+            echo "   - Oldest supported Anki version: 2.1.$(jq -r .min_point_version wordwise/manifest.json)"
+            echo "   - Description: the text below"
+            echo
+            echo '````markdown'
+            cat docs/ankiweb.md
+            echo '````'
+          } >> "$GITHUB_STEP_SUMMARY"

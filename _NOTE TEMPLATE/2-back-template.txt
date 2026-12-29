@@ -7,15 +7,95 @@
     {{#Image}}<div class="picture">{{Image}}</div>{{/Image}}
 
     <div class="meaning">
-      {{#Definition}}<div>{{Definition}}</div>{{/Definition}}
-      {{#Definition#2}}<div>{{Definition#2}}</div>{{/Definition#2}}
-      {{#Translation}}<section>{{Translation}}</section>{{/Translation}}
+      {{#Definition}}<div dir="auto">{{Definition}}</div>{{/Definition}}
+      {{#Definition#2}}<div dir="auto">{{Definition#2}}</div>{{/Definition#2}}
     </div>
   </div>
 
   <div class="forms">
-    {{#Irregular Forms 1}}<div>{{Irregular Forms 1}}</div>{{/Irregular Forms 1}}
-    {{#Irregular Forms 2}}<div>{{Irregular Forms 2}}</div>{{/Irregular Forms 2}}
-    {{#Irregular Forms 3}}<div>{{Irregular Forms 3}}</div>{{/Irregular Forms 3}}
+    {{#Irregular Forms 1}}<div dir="auto">{{Irregular Forms 1}}</div>{{/Irregular Forms 1}}
+    {{#Irregular Forms 2}}<div dir="auto">{{Irregular Forms 2}}</div>{{/Irregular Forms 2}}
+    {{#Irregular Forms 3}}<div dir="auto">{{Irregular Forms 3}}</div>{{/Irregular Forms 3}}
   </div>
+
+  {{#Translation}}<div class="translation" dir="auto">{{Translation}}</div>{{/Translation}}
 </div>
+
+<script>
+(function () {
+  // Dictionary text often brings its own numbers ("1. adj. ... 2. adv. ..."), in one
+  // field or spread over both. Give each meaning its own numbered line, so that all
+  // cards look alike. Lines that start with A, B, C are treated the same way.
+  var box = document.querySelector('.meaning');
+  if (!box) return;
+
+  // Pasted text can forbid line breaks, which leaves gaps or splits words. Allow them again.
+  function loosen(field) {
+    var walker = document.createTreeWalker(field, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT), node;
+    while ((node = walker.nextNode())) {
+      if (node.style) node.style.whiteSpace = 'normal';
+      if (node.nodeType === 3) {
+        node.data = node.data.replace(/([^\u00ab])\u00a0(?![:;?!\u00bb])/g, '$1 ').replace(/\u2011/g, '-');
+      }
+    }
+  }
+
+  function findMarks(field, next) {
+    var walker = document.createTreeWalker(field, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    var numbers = [], letters = [], before = '', newLine = true, node, m;
+
+    // The first mark must open the field. After that, only the next one in order counts.
+    function add(list, value, start, end) {
+      var last = list[list.length - 1];
+      var fits = last
+        ? value === last.value + 1
+        : (value === 1 || value === next) && !(before + node.data.slice(0, start)).trim();
+      if (fits) list.push({ value: value, node: node, start: start, end: end });
+    }
+
+    while ((node = walker.nextNode())) {
+      if (node.nodeType === 1) {
+        if (/^(BR|DIV|P|LI)$/.test(node.nodeName)) newLine = true;
+        continue;
+      }
+      var number = /(^|\s)[(]?(\d{1,2})[.)](?=\s(?!Person)|$)/g;      // not "1. Person Singular"
+      while ((m = number.exec(node.data))) add(numbers, +m[2], m.index + m[1].length, number.lastIndex);
+      m = newLine && /^\s*([A-Z])(?=\s)/.exec(node.data);
+      if (m) add(letters, m[1].charCodeAt(0) - 64, m[0].length - 1, m[0].length);
+      if (node.data.trim()) {
+        before += node.data;
+        newLine = false;
+      }
+    }
+    return numbers.length ? numbers : letters.length > 1 ? letters : [];
+  }
+
+  function isBlank(node) {
+    return node.nodeName === 'BR' ||
+      (node.nodeName !== 'IMG' && !node.textContent.trim() && !(node.querySelector && node.querySelector('img')));
+  }
+
+  var lines = [];
+  [].slice.call(box.children).forEach(function (field) {
+    loosen(field);
+    var marks = findMarks(field, lines.length + 1);
+    if (!marks.length) lines.push(field);
+    marks.forEach(function (mark, i) {
+      var range = document.createRange(), line = document.createElement('div'), end = marks[i + 1];
+      line.dir = 'auto';
+      range.setStart(mark.node, mark.end);
+      if (end) range.setEnd(end.node, end.start);
+      else range.setEndAfter(field.lastChild);
+      line.appendChild(range.cloneContents());
+      while (line.firstChild && isBlank(line.firstChild)) line.removeChild(line.firstChild);
+      while (line.lastChild && isBlank(line.lastChild)) line.removeChild(line.lastChild);
+      lines.push(line);
+    });
+  });
+
+  // A single meaning stays as it is: centred, without a number.
+  if (lines.length < 2) return;
+  box.textContent = '';
+  lines.forEach(function (line) { box.appendChild(line); });
+})();
+</script>

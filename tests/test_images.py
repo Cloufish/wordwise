@@ -110,6 +110,30 @@ def test_tells_which_provider_refused(sites, status, refused):
     assert ("pixabay" in search().refused_by) == refused
 
 
+@pytest.mark.parametrize(
+    "language, locale, lang",
+    [
+        ("de", "de-DE", "de"),
+        ("ja", "ja-JP", "ja"),
+        ("zh", "zh-CN", "zh"),
+        ("pt", "pt-BR", "pt"),
+        ("pt-br", "pt-BR", "pt"),
+        ("el", "el-GR", "el"),
+        ("vi", "vi-VN", "vi"),
+        # Neither site can search in Arabic, nor in languages Wordwise doesn't know.
+        ("ar", None, None),
+        ("xx", None, None),
+        ("", None, None),
+    ],
+)
+def test_sites_are_told_the_language_of_the_search(sites, language, locale, lang):
+    sites.pexels = NOTHING_PEXELS
+    images.search_and_download("word", "key", "key", language)
+    [(_, pexels)], [(_, pixabay)] = sites.pexels_searches, sites.pixabay_searches
+    assert parse_qs(urlsplit(pexels).query).get("locale", [None]) == [locale]
+    assert parse_qs(urlsplit(pixabay).query).get("lang", [None]) == [lang]
+
+
 @pytest.mark.parametrize("query, sent", [("word " * 40, "word " * 19 + "word"), ("長" * 150, "長" * 100)])
 def test_query_is_kept_within_pixabays_100_characters(sites, query, sent):
     sites.pexels = NOTHING_PEXELS
