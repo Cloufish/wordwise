@@ -6,7 +6,7 @@ from typing import Optional, TypedDict
 
 from aqt import mw
 
-from . import gender
+from . import dictionary
 
 
 class Profile(TypedDict):
@@ -17,21 +17,31 @@ class Profile(TypedDict):
     # None means all decks. An ID rather than a name, so renaming is harmless.
     deck_id: Optional[int]
     word_field: str
+    # The other fields are all optional: an empty string means "not used".
     frequency_field: str
     image_field: str
+    # Only needed when frequency_field is set.
     frequency_list_path: str
-    # Optional: field to search for images with instead of word_field (e.g. an
-    # English translation, since both image providers tend to return better
-    # results for English queries than for other languages). Empty string means
-    # "use word_field". Missing on profiles saved before this option existed.
+    # The definition, ideally in English. Its first meaning is searched for images
+    # (the providers return better results for English) instead of word_field. If it
+    # names a word type, e.g. "(n.)", that picks the right dictionary entry.
+    # Called "Definition field" in the settings.
     image_search_field: str
-    # Optional: field to write the noun's grammatical gender to (looked up via
-    # gender.lookup using word_field). Empty string means gender fetching is
-    # disabled for this profile.
+    # Field to write the noun's grammatical gender to.
     gender_field: str
-    # Free-text ISO 639-1/639-3 language code (e.g. "de", "fr", "ja") passed to
-    # freedictionaryapi.com. Only meaningful when gender_field is set.
+    # Free-text ISO 639-1/639-3 code (e.g. "de", "fr", "ja") of the language the words
+    # and sentences are in. The name dates from when only the gender needed it.
     gender_language: str
+    ipa_field: str
+    # Fields for irregular forms, e.g. "geht", "ging" and "ist gegangen".
+    forms_field_1: str
+    forms_field_2: str
+    forms_field_3: str
+    # Field to translate, and the field to write the translation to.
+    sentence_field: str
+    translation_field: str
+    # DeepL language code to translate to, e.g. "en".
+    translation_language: str
     # Optional: field to write a [sound:...] tag with a Forvo pronunciation of
     # word_field to. Empty string means pronunciations are disabled.
     audio_field: str
@@ -45,6 +55,7 @@ class Config(TypedDict):
     pexels_api_key: str
     pixabay_api_key: str
     forvo_api_key: str
+    deepl_api_key: str
     profiles: list
     # When True, fetching overwrites Frequency/Image fields that already have
     # content instead of skipping them.
@@ -60,6 +71,7 @@ def get_config() -> Config:
     cfg.setdefault("pexels_api_key", "")
     cfg.setdefault("pixabay_api_key", "")
     cfg.setdefault("forvo_api_key", "")
+    cfg.setdefault("deepl_api_key", "")
     cfg.setdefault("profiles", [])
     cfg.setdefault("overwrite_existing", False)
     cfg.setdefault("auto_fill", False)
@@ -68,7 +80,10 @@ def get_config() -> Config:
         profile.setdefault("deck_id", None)
         profile.setdefault("image_search_field", "")
         profile.setdefault("gender_field", "")
-        profile.setdefault("gender_language", gender.DEFAULT_LANGUAGE)
+        profile.setdefault("gender_language", dictionary.DEFAULT_LANGUAGE)
+        for key in ("ipa_field", "forms_field_1", "forms_field_2", "forms_field_3", "sentence_field", "translation_field"):
+            profile.setdefault(key, "")
+        profile.setdefault("translation_language", "en")
         profile.setdefault("audio_field", "")
         profile.setdefault("audio_language", profile["gender_language"])
     return cfg

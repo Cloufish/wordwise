@@ -1,0 +1,114 @@
+<div class="cover"></div>
+
+<div class="label">
+  <div class="ask">What does this word mean here?</div>
+
+  {{#Sentence}}<div class="sentence{{^Word}} alone{{/Word}}">{{Sentence}}</div>{{/Sentence}}
+
+  {{#Word}}<div class="word">{{Word}}</div>{{/Word}}
+
+  <div class="sounds">
+    {{#Pronunciation}}<span>{{Pronunciation}}</span>{{/Pronunciation}}
+    {{#IPA}}<span>{{IPA}}</span>{{/IPA}}
+    {{#Pronunciation2}}<span>{{Pronunciation2}}</span>{{/Pronunciation2}}
+  </div>
+</div>
+
+<script>
+(function () {
+  var word = document.querySelector('.word');
+  if (!word) return;
+
+  // 1. Shrink very long words until they fit on one line.
+  function fit() {
+    word.style.fontSize = '';
+    word.style.overflowWrap = 'normal';
+    var size = parseFloat(getComputedStyle(word).fontSize);
+    while (word.scrollWidth > word.clientWidth && size > 24) {
+      word.style.fontSize = (size -= 2) + 'px';
+    }
+    word.style.overflowWrap = '';
+  }
+  fit();
+  if (document.fonts) document.fonts.ready.then(fit);
+
+  // 2. Underline the word inside the sentence, unless you already marked it
+  //    there yourself with bold or underline.
+  var text = document.querySelector('.sentence');
+  if (!text || text.querySelector('b, strong, u, mark')) return;
+
+  function tidy(s) { return s.toLowerCase().replace(/\u2019/g, "'"); }
+  function plain(s) {                                    // no accents, same length
+    return s.replace(/[^]/g, function (c) { return c.normalize('NFD').charAt(0); });
+  }
+
+  var walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+  var nodes = [], next;
+  while ((next = walker.nextNode())) nodes.push(next);
+
+  // "beau, belle" counts as two words. Articles and brackets are left out.
+  var article = /^(?:(?:der|die|das|ein|eine|sich|the|an?|to|les?|la|une?|des|se)\s+|[ls]'(?=\S+$))/;
+  var words = tidy(word.textContent).replace(/[(][^)]*[)]/g, ' ').split(/[,;\/]/)
+    .map(function (w) { return w.trim().replace(article, ''); })
+    .filter(Boolean);
+
+  function mark(node, start, length) {
+    var range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, start + length);
+    range.surroundContents(document.createElement('b'));
+    return true;
+  }
+
+  // First choice: the word exactly as written (and "peut" before "peut-être").
+  function exact(w) {
+    var safe = w.replace(/[\\$.*+?^{}()|]|[[]|\x5d/g, '\\$&');
+    return ['-', ''].some(function (hyphen) {
+      var letter = '\\p{L}' + hyphen + ']';
+      var end = /'$/.test(w) ? '' : '(?![' + letter + ')';
+      var re = new RegExp('(^|[^' + letter + ')' + safe + end, 'u');
+      return nodes.some(function (node) {
+        var m = re.exec(tidy(node.data));
+        return m && mark(node, m.index + m[1].length, w.length);
+      });
+    });
+  }
+
+  // Second: short French words that lose their vowel, such as je and j'.
+  function elided(w) {
+    return /^([cdjlmnst]e|la|si|.*que)$/.test(w) && exact(w.slice(0, -1) + "'");
+  }
+
+  if (words.some(exact) || words.some(elided)) return;
+
+  // Last: the closest form. Haus and Häuser, prendre and prends,
+  // heureux and heureuse, machen and gemacht.
+  function shared(a, b) {
+    var n = 0;
+    while (n < b.length && a.charAt(n) === b.charAt(n)) n++;
+    return n;
+  }
+  function score(token, w) {
+    var t = plain(token), p = plain(w), extra = t.length - p.length;
+    if (p.length < 3 || /\s/.test(p)) return 0;
+    if (t.indexOf(p) === 0) {
+      if (p.length === 3) return /^([aeinstux]|e[mnrs]|ern|[nst]es?)$/.test(t.slice(3)) ? 50 : 0;
+      return extra <= (p.length === 4 ? 3 : 4) ? 100 - extra : 0;
+    }
+    var n = Math.max(shared(t, p), /en$/.test(p) ? shared(t.replace(/^ge/, ''), p) : 0);
+    return n >= Math.max(4, p.length - 3) && extra < 3 ? n : 0;
+  }
+
+  var best = { score: 0 };
+  nodes.forEach(function (node) {
+    var re = /\p{L}+/gu, data = tidy(node.data), m;
+    while ((m = re.exec(data))) {
+      words.forEach(function (w) {
+        var s = score(m[0], w);
+        if (s > best.score) best = { score: s, node: node, start: m.index, length: m[0].length };
+      });
+    }
+  });
+  if (best.score) mark(best.node, best.start, best.length);
+})();
+</script>

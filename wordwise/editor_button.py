@@ -1,4 +1,4 @@
-"""Editor toolbar button: fetch frequency & image for the single note being edited."""
+"""Editor toolbar button: fetch all fields of the single note being edited."""
 
 from __future__ import annotations
 
@@ -34,14 +34,22 @@ def _on_success(editor: Editor, result: fetcher.FetchResult) -> None:
         parts.append("image set")
     if result.gender_set:
         parts.append("gender set")
+    if result.ipa_set:
+        parts.append("IPA set")
+    if result.forms_set:
+        parts.append("irregular forms set")
     if result.audio_set:
         parts.append("pronunciation set")
+    if result.translation_set:
+        parts.append("translation set")
+    if not parts and result.errors:
+        parts.append("failed (" + "; ".join(result.errors) + ")")
+    elif result.translation_error:
+        parts.append(f"translation failed ({result.translation_error})")
+    if result.forms_regular:
+        parts.append("no irregular forms")
     if not parts:
-        errors = [e for e in (result.image_error, result.gender_error, result.audio_error) if e]
-        if errors:
-            parts.append("failed (" + "; ".join(errors) + ")")
-        else:
-            parts.append("nothing new (already filled or not found)")
+        parts.append("nothing new (already filled or not found)")
     tooltip("Wordwise: " + ", ".join(parts), parent=editor.parentWindow)
 
 
@@ -77,7 +85,7 @@ def _on_editor_did_init_buttons(buttons: list, editor: Editor) -> None:
         icon=None,
         cmd="wordwise_fetch",
         func=_fetch_current_note,
-        tip="Wordwise: Fetch Frequency, Image, Gender & Pronunciation",
+        tip="Wordwise: Fetch All Fields",
         label="WW",
     )
     buttons.append(button)

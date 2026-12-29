@@ -7,14 +7,21 @@ An Anki add-on for language learners. For each note, it can fill in:
 2. An **Image** field — a photo fetched from [Pexels](https://www.pexels.com/api/)
    (falling back to [Pixabay](https://pixabay.com/api/docs/) if Pexels finds nothing)
    to help memorize the word.
-3. A **Gender** field — the noun's grammatical gender, looked up live via
-   [freedictionaryapi.com](https://freedictionaryapi.com/) (optional; works for any
-   language that API covers, not just a fixed list).
-4. A **Pronunciation** field — a native speaker's recording from
-   [Forvo](https://forvo.com/), saved as an MP3 in your collection (optional; needs a
-   paid Forvo API plan).
+3. A **Gender** field — a noun's grammatical gender.
+4. An **IPA** field — the pronunciation in phonetic script, e.g. `[haʊ̯s]`.
+5. Up to three **Irregular forms** fields — e.g. `geht`, `ging` and `ist gegangen`, or
+   `Häuser` (German, French, Spanish and English).
+6. A **Translation** field — your example sentence translated by
+   [DeepL](https://www.deepl.com/) (needs a DeepL API key).
+7. A **Pronunciation** field — a native speaker's recording from
+   [Forvo](https://forvo.com/), saved as an MP3 in your collection (needs a paid Forvo
+   API plan).
 
-Field mapping is configurable per Note Type, so it works with any deck layout.
+Gender, IPA and irregular forms come from [freedictionaryapi.com](https://freedictionaryapi.com/),
+which is based on Wiktionary and needs no key.
+
+Field mapping is configurable per Note Type, so it works with any deck layout. Every
+field except the word and the image is optional.
 
 ## Setup
 
@@ -31,7 +38,9 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
    - **Forvo** (optional, for pronunciations): subscribe at
      https://api.forvo.com/plans-and-pricing/. The Non-Profit plan covers individual,
      non-commercial use with Anki.
-   - Gender lookup needs no key — freedictionaryapi.com is used as-is.
+   - **DeepL** (optional, for translating sentences): create a key at
+     https://www.deepl.com/pro-api. The free plan covers 500,000 characters a month. Keys of
+     paid plans work too, but DeepL charges for what they translate.
 3. **Install the add-on.** Download `wordwise.ankiaddon` from the
    [latest release](https://github.com/Cloufish/wordwise/releases/latest) and open it
    with Anki (Tools ▸ Add-ons ▸ Install from file…), then restart Anki. For
@@ -40,39 +49,45 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
 4. **Configure it.** Open the Wordwise settings dialog either via the main Anki
    window's **Tools ▸ Wordwise Settings…** menu item, or via **Tools ▸ Add-ons**
    → select "wordwise" in the list → **Config** button (both open the same dialog).
-   - Paste your Pexels API key and (optionally) your Pixabay API key.
+   - Paste your API keys.
    - **Overwrite existing field content when fetching**: off by
      default (fetching only fills in blank fields). Turn it on to re-fetch and
      replace values that are already there — this applies globally, to both the
      editor button and the Browser bulk action.
-   - Click **Add…** to create a profile: give it a name if you like (e.g. "German"),
-     pick a Note Type, then the field that holds the word, the field frequency should be written to, the field the image should
-     be written to, and the frequency list file from step 1.
-   - Optional: **Image search field** lets you search for images using a different
-     field than the word field — useful since Pexels/Pixabay tend to return better
-     results for English queries. E.g. keep "Word" (German) for frequency lookup,
-     but set Image search field to an "English" translation field so the image
-     search uses the English word instead. Leave it as "(same as Word field)" to
-     search with the same word used for frequency. If the field holds a whole
-     dictionary entry, such as a VocabSieve definition, only its first meaning is
-     used: with "1. house, building" and "2. home" on separate lines, the search is
-     for "house, building".
-   - Optional: **Gender field** + **Gender language** fetch the noun's grammatical
-     gender by looking up the Word field via freedictionaryapi.com. Gender language
-     is a free-text ISO 639-1/639-3 code (e.g. `de`, `fr`, `es`, `ja`, `ru`) — any
-     language that API covers works, since the same lookup logic applies uniformly
-     regardless of language. Leave Gender field as "(none — don't fetch gender)" to
-     skip this entirely. The value written is the gender tag as reported by the
-     dictionary — `masculine`, `feminine`, or `neuter` — joined with `/` for a word
-     with more than one (e.g. German *See*: `masculine/feminine`). The dictionary
-     doesn't list every gender, so one can be missing. A word that isn't a
-     noun, or a language with no grammatical gender at all, simply won't find a
-     gender tag; the field is left blank and a specific reason is reported rather
-     than guessing.
-   - Optional: **Pronunciation field** + **Pronunciation language** save the best-rated
-     Forvo recording of the Word field and write a `[sound:…]` tag, which Anki plays on
-     the card. The language is a Forvo code such as `de`
-     ([full list](https://forvo.com/languages-codes/)).
+   - Click **Add…** to create a profile, and pick a Note Type. Fields with the usual names,
+     such as "Word", "Gender" or "Irregular Forms 1", are suggested. Set what you don't
+     need to "(none)".
+   - **Language of the words** is an ISO 639-1/639-3 code (e.g. `de`, `fr`, `es`, `ja`).
+     It applies to gender, IPA, irregular forms and the sentence.
+   - **Word** can include an article or several forms: *der Hund* is looked up as *Hund*,
+     and *beau, belle* as *beau*. The card itself isn't changed.
+   - **Definition** (optional) improves two things. Images are searched with its first
+     meaning instead of the word, since Pexels/Pixabay return better results in English:
+     with "1. house, building" and "2. home" on separate lines, the search is for "house,
+     building". It also picks the right dictionary entry for a word that has several. *See*
+     with the definition "lake" is masculine, and with "sea" feminine.
+     If the definition names the word type, such as "(n.)", "(v.)" or a line with "Noun",
+     that is used as well, but it doesn't have to.
+   - **Gender** is only filled in for nouns: `masculine`, `feminine` or `neuter`, joined with
+     `/` if a word has more than one. Without a word type in the definition, a word counts as
+     a noun if that is its main use in the dictionary, so French *manger* gets none.
+   - **Irregular forms** are filled in only for words that break the rules:
+     - Verbs get their key forms. German: *geht, ging, ist gegangen*; French: *prends, pris,
+       prendrai*; Spanish: *tengo, tuve, tenido*; English: *went, gone*. "ist" or "est" marks
+       verbs that form the perfect with *sein* or *être*.
+     - Nouns get an irregular plural, such as *chevaux* or *mice*. German plurals follow no
+       single rule, so they are always filled in unless they are the same as the singular.
+     - Adjectives and adverbs get the forms that are irregular: *besser, am besten*, or
+       *belle, beaux, bel*.
+
+     The three fields are filled in together, and only if all of them are blank. If you
+     choose fewer fields, the last one gets the remaining forms.
+   - **Translation** needs the **Sentence** field and a language to translate into, e.g. `en`.
+     It also works for cards that only have a sentence.
+   - **Pronunciation** saves the best-rated Forvo recording of the word and writes a
+     `[sound:…]` tag, which Anki plays on the card. Its language is a Forvo code such as `de`
+     ([full list](https://forvo.com/languages-codes/)), if it differs from the language of the
+     words.
    - **Deck** limits the whole profile, including its languages, to one deck and its
      sub-decks. Leave it as "(all decks)" to cover every deck. You can add several
      profiles for the same Note Type, e.g. one per language: the one with the most
@@ -136,12 +151,12 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
 ## Usage
 
 - **Every note with blanks**: **Tools ▸ Wordwise: Fill Missing Fields…** scans all
-  notes whose Note Type has a profile, shows how many have a blank Frequency, Image,
-  Gender or Pronunciation field, and fills them once you confirm. It never changes existing values,
-  even with overwrite turned on. Blank images and
-  pronunciations are only counted if an API key for them is set. Words that aren't in
-  your frequency list are left out, and so are searches that found nothing in the last
-  30 days. The two ways below search for those again.
+  notes whose Note Type has a profile, shows how many have blank fields, and fills them
+  once you confirm. It never changes existing values, even with overwrite turned on. Blank
+  images, pronunciations and translations are only counted if an API key for them is set.
+  Words that aren't in your frequency list are left out, and so are searches that found
+  nothing in the last 30 days. Genders of words that aren't nouns and irregular forms of
+  regular words are left out for good. The two ways below search for all of these again.
 - **Automatically, once a day**: turn on **Fill missing fields automatically once a
   day, while Anki is open** in Wordwise Settings. It does the same as **Fill Missing
   Fields…** without asking, shortly after you open Anki and after its sync, or when a new
@@ -151,7 +166,7 @@ Field mapping is configurable per Note Type, so it works with any deck layout.
 
 - **Single note**: while editing a note, click the **WW** button in the editor toolbar.
 - **Multiple notes**: in the Browser, select the notes, then use
-  **Notes ▸ Wordwise: Fetch Frequency, Image, Gender & Pronunciation**. A progress window shows
+  **Notes ▸ Wordwise: Fetch All Fields**. A progress window shows
   which note is currently being processed (e.g. "note 12/50 — Rechnung") and can
   be cancelled partway through — already-processed notes keep their changes.
 
@@ -200,9 +215,14 @@ Wordwise Settings to always re-fetch and replace instead.
   continue. The speaker's username is part of the saved file's name. If you share a
   deck with these recordings, check Forvo's [license](https://forvo.com/license/) and
   credit "Pronunciations by Forvo".
-- Gender lookup needs no API key. It works for any language freedictionaryapi.com
-  covers — including languages with no grammatical gender, which will simply
-  never find a gender tag rather than reporting anything misleading.
+- freedictionaryapi.com allows 1,000 requests an hour. One request covers the gender, IPA and
+  irregular forms of a word. If the limit is reached during a bulk fetch, the other fields
+  are still filled; run **Fill Missing Fields…** an hour later to continue. Its data comes
+  from Wiktionary under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), so
+  credit Wiktionary if you share a deck with it. Not every word has an IPA or gender there.
+- For translations, your sentences are sent to DeepL. According to its
+  [terms](https://www.deepl.com/en/pro-license), it may keep texts sent with a free plan. When
+  the monthly characters are used up, the other fields are still filled.
 # wordwise
 
 ## Development

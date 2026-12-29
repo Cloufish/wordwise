@@ -1,8 +1,9 @@
+import copy
 import urllib.error
 from datetime import date
 
 import pytest
-from helpers import CFG, make_note
+from helpers import CFG, REPLIES, make_note
 
 from wordwise import fetcher, forvo, images, misses, scan
 
@@ -105,14 +106,22 @@ def test_only_a_missing_pronunciation_is_a_miss(col, profile, monkeypatch, pronu
     assert len(asked) == requests
 
 
-def test_scan_leaves_out_known_misses(col, profile, api):
+@pytest.mark.parametrize(
+    "reply, known_misses",
+    [
+        ({"entries": []}, 1),
+        # Nothing is missing on a verb, so it isn't reported either.
+        (NOT_A_NOUN, 0),
+    ],
+)
+def test_scan_leaves_out_known_misses(col, profile, api, reply, known_misses):
     note = make_note(col, Word="gehen", Frequency="1", Image="x")
     col.add_note(note, 1)
     assert scanned(col, profile).note_ids == [note.id]
-    api["response"] = NOT_A_NOUN
+    api["response"] = reply
     fetch(col, note, profile)
     after = scanned(col, profile)
-    assert (after.note_ids, after.blank_counts, after.known_misses) == ([], {}, 1)
+    assert (after.note_ids, after.blank_counts, after.known_misses) == ([], {}, known_misses)
 
 
 def test_scan_leaves_out_words_that_are_not_in_the_frequency_list(col, profile):
@@ -121,3 +130,55 @@ def test_scan_leaves_out_words_that_are_not_in_the_frequency_list(col, profile):
     col.add_note(make_note(col, Word="Baum", Image="x", Gender="masculine"), 1)
     result = scanned(col, profile)
     assert (result.note_ids, result.blank_counts, result.not_in_list) == ([listed.id], {"Frequency": 1}, 1)
+
+
+def test_settled_lookups_are_never_repeated(monkeypatch):
+    on(monkeypatch, 2027, 1, 1)
+    misses.Misses().settle("forms:de:machen")
+    on(monkeypatch, 2037, 1, 1)
+    assert misses.Misses().is_known("forms:de:machen")
+    assert misses.Misses().is_settled("forms:de:machen")
+    assert not misses.Misses(search_again=True).is_known("forms:de:machen")
+
+
+def test_words_without_ipa_or_irregular_forms_are_looked_up_once(col, profile, api):
+    profile.update(gender_field="", ipa_field="IPA", forms_field_1="Forms 1")
+    search = {**profile, "image_search_field": "Definition"}
+    api["response"] = copy.deepcopy(REPLIES["de/machen"])
+    api["response"]["entries"][0]["pronunciations"] = []
+    first = fetch(col, make_note(col, Word="machen"), profile)
+    assert first.ipa_not_found and first.forms_not_found
+    second = fetch(col, make_note(col, Word="machen"), profile)
+    assert not second.ipa_not_found and not second.forms_not_found
+    assert len(api["urls"]) == 1
+    # A definition added later can point to another entry, so it counts as another lookup.
+    assert fetch(col, make_note(col, Word="machen", Definition="to do"), search).forms_not_found
+    # Without irregular forms for good, but an IPA could still be added to the dictionary.
+    assert misses.Misses().is_settled("forms:de:machen")
+    assert not misses.Misses().is_settled("ipa:de:machen")
+
+
+@pytest.mark.parametrize("key, definition", [("de/gehen", ""), ("de/machen", ""), ("fr/petit", "small")])
+def test_dictionary_is_asked_only_once_about_words_that_are_not_nouns(col, profile, api, monkeypatch, key, definition):
+    language, word = key.split("/")
+    profile.update(gender_language=language, ipa_field="IPA", forms_field_1="Forms 1", image_search_field="Definition")
+    api["response"] = REPLIES[key]
+    note = make_note(col, Word=word, Definition=definition)
+    col.add_note(note, 1)
+    for month in range(1, 13):
+        on(monkeypatch, 2027, month, 28)
+        if scanned(col, profile).note_ids:
+            fetch(col, note, profile)
+            col.update_note(note)
+    assert note["IPA"] and not note["Gender"]
+    assert len(api["urls"]) == 1
+
+
+def test_missing_gender_of_a_noun_is_tried_again(col, profile, api, monkeypatch):
+    # Unlike the word type, a gender can still be added to the dictionary.
+    api["response"] = {"entries": [{"partOfSpeech": "noun", "senses": [{"tags": []}]}]}
+    on(monkeypatch, 2027, 1, 1)
+    fetch(col, make_note(col, Word="Haus"), profile)
+    on(monkeypatch, 2027, 3, 1)
+    fetch(col, make_note(col, Word="Haus"), profile)
+    assert len(api["urls"]) == 2

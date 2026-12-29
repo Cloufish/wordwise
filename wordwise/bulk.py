@@ -10,8 +10,8 @@ from typing import Callable, Collection, List
 from anki.collection import OpChanges
 from anki.notes import Note
 
-from . import fetcher, images, profiles
-from .fetcher import AUDIO, IMAGE, TARGETS
+from . import fetcher, images, profiles, text
+from .fetcher import AUDIO, FROM_DICTIONARY, IMAGE, TARGETS, TRANSLATION
 from .misses import Misses
 
 
@@ -32,11 +32,20 @@ class BulkSummary:
     images_stopped: bool = False
     updated_gender: int = 0
     not_found_gender: int = 0
-    last_gender_error: str = ""
+    updated_ipa: int = 0
+    not_found_ipa: int = 0
+    updated_forms: int = 0
+    not_found_forms: int = 0
+    # The last problem with gender, IPA or irregular forms.
+    last_dictionary_error: str = ""
+    dictionary_stopped: bool = False
     updated_audio: int = 0
     not_found_audio: int = 0
     last_audio_error: str = ""
     audio_stopped: bool = False
+    updated_translation: int = 0
+    last_translation_error: str = ""
+    translation_stopped: bool = False
     cancelled: bool = False
     notes_processed: int = 0
     problems: List[str] = field(default_factory=list)
@@ -79,13 +88,14 @@ class Run:
         self._misses = misses
         self._save = save
         self._touched = set()
-        # Profiles Forvo refused a request for (e.g. daily limit reached): stop asking.
-        self._forvo_refused = set()
+        # (profile, target) that Forvo or DeepL refused (e.g. limit reached): stop asking.
+        self._refused = set()
 
     def fetch(self, note: Note, profile: dict, targets: Collection[str], postpone_images: bool = False) -> fetcher.FetchResult:
         stopped = {IMAGE} if self.summary.images_stopped else set()
-        if id(profile) in self._forvo_refused:
-            stopped.add(AUDIO)
+        if self.summary.dictionary_stopped:
+            stopped.update(FROM_DICTIONARY)
+        stopped |= {target for target in (AUDIO, TRANSLATION) if (id(profile), target) in self._refused}
         result = fetcher.fetch_for_note(
             self._col,
             note,
@@ -96,13 +106,7 @@ class Run:
             [target for target in targets if target not in stopped],
             postpone_images,
         )
-        if (
-            result.frequency_set
-            or result.image_set
-            or result.gender_set
-            or result.gender_cleared
-            or result.audio_set
-        ):
+        if result.changed:
             self._save(note)
             self._touched.add(note.id)
         self._record(result, note, profile)
@@ -131,15 +135,29 @@ class Run:
 
         summary.updated_gender += result.gender_set
         summary.not_found_gender += result.gender_not_found
-        summary.last_gender_error = result.gender_error or summary.last_gender_error
+        summary.updated_ipa += result.ipa_set
+        summary.not_found_ipa += result.ipa_not_found
+        summary.updated_forms += result.forms_set
+        summary.not_found_forms += result.forms_not_found
+        summary.last_dictionary_error = (
+            result.gender_error or result.ipa_error or result.forms_error or summary.last_dictionary_error
+        )
+        summary.dictionary_stopped = summary.dictionary_stopped or result.dictionary_refused
 
         summary.updated_audio += result.audio_set
         summary.not_found_audio += result.audio_not_found
         if not summary.audio_stopped:
             summary.last_audio_error = result.audio_error or summary.last_audio_error
         if result.audio_rejected:
-            self._forvo_refused.add(id(profile))
+            self._refused.add((id(profile), AUDIO))
             summary.audio_stopped = True
+
+        summary.updated_translation += result.translation_set
+        if not summary.translation_stopped:
+            summary.last_translation_error = result.translation_error or summary.last_translation_error
+        if result.translation_refused:
+            self._refused.add((id(profile), TRANSLATION))
+            summary.translation_stopped = True
 
 
 def run(
@@ -158,9 +176,9 @@ def run(
     finder = profiles.ProfileFinder(col, cfg["profiles"])
     summary.problems = finder.problems
 
-    def label(text: str, note: Note, profile: dict) -> str:
-        word = fetcher.plain_text(note[profile["word_field"]]) if profile["word_field"] in note else ""
-        return f"Wordwise: {text}" + (f" — {word}" if word else "")
+    def label(progress: str, note: Note, profile: dict) -> str:
+        word = text.plain_text(note[profile["word_field"]]) if profile["word_field"] in note else ""
+        return f"Wordwise: {progress}" + (f" — {word}" if word else "")
 
     postponed = []
     total = len(note_ids)

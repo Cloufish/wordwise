@@ -1,0 +1,21 @@
+<div class="label back {{Gender}}">
+  {{FrontSide}}
+
+  <div id="answer" class="band">{{Gender}}</div>
+
+  <div class="answer">
+    {{#Image}}<div class="picture">{{Image}}</div>{{/Image}}
+
+    <div class="meaning">
+      {{#Definition}}<div>{{Definition}}</div>{{/Definition}}
+      {{#Definition#2}}<div>{{Definition#2}}</div>{{/Definition#2}}
+      {{#Translation}}<section>{{Translation}}</section>{{/Translation}}
+    </div>
+  </div>
+
+  <div class="forms">
+    {{#Irregular Forms 1}}<div>{{Irregular Forms 1}}</div>{{/Irregular Forms 1}}
+    {{#Irregular Forms 2}}<div>{{Irregular Forms 2}}</div>{{/Irregular Forms 2}}
+    {{#Irregular Forms 3}}<div>{{Irregular Forms 3}}</div>{{/Irregular Forms 3}}
+  </div>
+</div>

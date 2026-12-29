@@ -1,9 +1,10 @@
 import urllib.error
 
 import pytest
-from helpers import CFG, make_note
+from helpers import CFG, REPLIES, make_note
 
-from wordwise import fetcher, misses
+from wordwise import dictionary, fetcher, misses, translate
+
 
 def fetch(col, note, profile, overwrite=False):
     return fetcher.fetch_for_note(col, note, profile, CFG, misses.Misses(), overwrite)
@@ -40,7 +41,8 @@ def test_markup_only_word_field_counts_as_empty(col, profile):
 
 
 @pytest.mark.parametrize("status", [None, 429, 503])
-def test_failed_gender_request_keeps_existing_gender(col, profile, api, status):
+def test_failed_gender_request_keeps_existing_gender(col, profile, api, status, monkeypatch, clock):
+    monkeypatch.setattr(dictionary, "time", clock)
     if status is None:
         api["response"] = urllib.error.URLError("offline")
     else:
@@ -58,7 +60,10 @@ def test_confirmed_missing_gender_clears_stale_value(col, profile, api):
     assert note["Gender"] == ""
 
 
-@pytest.mark.parametrize("key", ["word_field", "image_field", "gender_field", "image_search_field"])
+@pytest.mark.parametrize(
+    "key",
+    ["word_field", "image_field", "gender_field", "image_search_field", "ipa_field", "forms_field_2", "sentence_field"],
+)
 def test_missing_field_is_reported_and_note_untouched(col, profile, key):
     profile[key] = "Renamed"
     note = make_note(col, Word="Haus")
@@ -80,3 +85,136 @@ def test_existing_image_is_not_blank(col, profile):
     note = make_note(col, Word="Haus", Image='<img src="mine.jpg">')
     fetch(col, note, profile)
     assert note["Image"] == '<img src="mine.jpg">'
+
+
+ALL_FIELDS = {
+    "ipa_field": "IPA",
+    "forms_field_1": "Forms 1",
+    "forms_field_2": "Forms 2",
+    "forms_field_3": "Forms 3",
+    "sentence_field": "Sentence",
+    "translation_field": "Translation",
+    "translation_language": "en",
+    "image_search_field": "Definition",
+}
+FORMS = ("Forms 1", "Forms 2", "Forms 3")
+
+
+@pytest.fixture
+def full(profile):
+    return {**profile, **ALL_FIELDS}
+
+
+@pytest.fixture
+def deepl(monkeypatch):
+    """Fake translations; returns the list of requested ones."""
+    asked = []
+
+    def fake(sentence, source, target, key):
+        asked.append((sentence, source, target))
+        return translate.Translation("He goes < home.")
+
+    monkeypatch.setattr(translate, "translate", fake)
+    return asked
+
+
+def forms(note):
+    return [note[name] for name in FORMS]
+
+
+def test_one_dictionary_request_fills_gender_ipa_and_forms(col, full, api):
+    api["response"] = REPLIES["de/Haus"]
+    note = make_note(col, Word="Haus", Definition="(n.) house")
+    result = fetch(col, note, full)
+    assert (note["Gender"], note["IPA"], forms(note)) == ("neuter", "[haʊ̯s]", ["Häuser", "", ""])
+    assert result.gender_set and result.ipa_set and result.forms_set
+    assert len(api["urls"]) == 1
+
+
+def test_article_is_left_out_of_lookups_but_kept_on_the_card(col, full, api):
+    note = make_note(col, Word="das <b>Haus</b>")
+    fetch(col, note, full)
+    assert api["urls"] == ["https://freedictionaryapi.com/api/v1/entries/de/Haus"]
+    assert note["Frequency"] == "2"
+    assert note["Word"] == "das <b>Haus</b>"
+
+
+def test_gender_is_only_for_nouns(col, full, api):
+    # The French dictionary also lists "être" as a noun: a being.
+    api["response"] = REPLIES["fr/être"]
+    full["gender_language"] = "fr"
+    verb = make_note(col, Word="être", Definition="(v.) to be")
+    result = fetch(col, verb, full)
+    assert verb["Gender"] == "" and not result.gender_not_found
+    assert forms(verb) == ["suis", "été", "serai"]
+    noun = make_note(col, Word="être", Definition="(n.) being")
+    fetch(col, noun, full)
+    assert noun["Gender"] == "masculine"
+
+
+def test_only_verbs_with_blank_gender_need_no_request(col, profile, api):
+    profile["image_search_field"] = "Definition"
+    fetch(col, make_note(col, Word="gehen", Definition="(v.) to go"), profile)
+    assert api["urls"] == []
+
+
+def test_forms_written_by_hand_are_kept(col, full, api):
+    api["response"] = REPLIES["de/gehen"]
+    note = make_note(col, Word="gehen", Forms_2="mine")
+    assert not fetch(col, note, full).forms_set
+    assert forms(note) == ["", "mine", ""]
+
+
+def test_overwriting_replaces_all_forms_but_keeps_them_if_nothing_is_found(col, full, api):
+    api["response"] = REPLIES["de/gut"]
+    note = make_note(col, Word="gut", IPA="old", Forms_1="old", Forms_3="old")
+    fetch(col, note, full, overwrite=True)
+    assert forms(note) == ["besser", "am besten", ""]
+    api["response"] = {"entries": []}
+    fetch(col, note, full, overwrite=True)
+    assert forms(note) == ["besser", "am besten", ""]
+    assert note["IPA"] == "[ɡuːt]"
+
+
+def test_forms_share_a_field_if_there_are_too_few(col, full, api):
+    api["response"] = REPLIES["de/gehen"]
+    full.update(forms_field_2="", forms_field_3="")
+    note = make_note(col, Word="gehen")
+    fetch(col, note, full)
+    assert forms(note) == ["geht, ging, ist gegangen", "", ""]
+
+
+def test_translates_the_sentence(col, full, deepl):
+    note = make_note(col, Word="gehen", Sentence="Er <b>geht</b> nach Hause.")
+    assert fetch(col, note, full).translation_set
+    assert deepl == [("Er geht nach Hause.", "de", "en")]
+    # Fields hold HTML.
+    assert note["Translation"] == "He goes &lt; home."
+
+
+def test_no_translation_without_a_sentence_or_over_an_existing_one(col, full, deepl):
+    fetch(col, make_note(col, Word="gehen"), full)
+    fetch(col, make_note(col, Word="gehen", Sentence="Er geht.", Translation="mine"), full)
+    assert deepl == []
+
+
+def test_sentence_card_without_a_word_is_translated(col, full, deepl, api):
+    note = make_note(col, Sentence="Er geht.")
+    result = fetch(col, note, full)
+    assert result.translation_set and not result.skipped_no_word
+    assert api["urls"] == [] and note["Image"] == ""
+
+
+def test_frequency_and_translation_are_optional(col, profile):
+    profile["frequency_field"] = ""
+    note = make_note(col, Word="Haus", Sentence="Das Haus.")
+    result = fetch(col, note, profile)
+    assert result.gender_set
+    assert not result.frequency_set and not result.frequency_not_found and not result.translation_error
+
+
+def test_offline_dictionary_is_asked_once_per_note(col, full, api):
+    api["response"] = urllib.error.URLError("offline")
+    result = fetch(col, make_note(col, Word="Haus"), full)
+    assert result.gender_error and result.ipa_error and result.forms_error
+    assert len(api["urls"]) == 1

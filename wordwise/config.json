@@ -2,6 +2,7 @@
     "pexels_api_key": "",
     "pixabay_api_key": "",
     "forvo_api_key": "",
+    "deepl_api_key": "",
     "profiles": [],
     "overwrite_existing": false,
     "auto_fill": false

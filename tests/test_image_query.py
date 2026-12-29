@@ -1,7 +1,7 @@
 import pytest
 from helpers import CFG, make_note
 
-from wordwise import fetcher, images, misses
+from wordwise import fetcher, images, misses, text
 
 # What VocabSieve writes: from Wiktionary, and from an imported dictionary dump.
 VOCABSIEVE_WIKTIONARY = "Noun<br>1. house, building<br>2. home, household<br>Proper noun<br>1. a surname"
@@ -35,7 +35,7 @@ VOCABSIEVE_DICTIONARY = (
     ],
 )
 def test_first_meaning(definition, meaning):
-    assert fetcher.first_meaning(definition) == meaning
+    assert text.first_meaning(definition) == meaning
 
 
 def searched(col, profile, monkeypatch, **values):
@@ -57,4 +57,4 @@ def test_images_are_searched_by_the_word_without_a_definition(col, profile, monk
 
 
 def test_lines_in_the_word_field_are_not_glued_together():
-    assert fetcher.plain_text("das<br>Haus") == "das Haus"
+    assert text.plain_text("das<br>Haus") == "das Haus"
