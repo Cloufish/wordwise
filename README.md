@@ -20,6 +20,8 @@ An Anki add-on for language learners. For each note, it can fill in:
 Gender, IPA and irregular forms come from [freedictionaryapi.com](https://freedictionaryapi.com/),
 which is based on Wiktionary and needs no key.
 
+It can also **sort your new cards** by frequency, so you learn the most common words first.
+
 Field mapping is configurable per Note Type, so it works with any deck layout. Every
 field except the word and the image is optional.
 
@@ -169,6 +171,14 @@ field except the word and the image is optional.
   **Notes ▸ Wordwise: Fetch All Fields**. A progress window shows
   which note is currently being processed (e.g. "note 12/50 — Rechnung") and can
   be cancelled partway through — already-processed notes keep their changes.
+- **Most common words first**: **Tools ▸ Wordwise: Sort New Cards by Frequency…** puts new
+  cards in the order of their Frequency field, once you confirm. Cards without a number in
+  that field go last, in their old order. Cards you have already studied don't change. Cards
+  you add later join the end, so run it again after adding some.
+
+  Anki's deck options also affect the order. If yours don't follow the sorted one, Wordwise says
+  so. In the options of the deck you study, set **New card gather order** to *Ascending position*
+  and **New card sort order** to *Order gathered*.
 
 **Edit ▸ Undo** reverts a whole bulk fetch at once. If something else changes your
 collection while it runs, such as another add-on, it can take more than one undo.
@@ -188,6 +198,13 @@ Wordwise Settings to always re-fetch and replace instead.
   genders. To replace those values, select the notes in the Browser and empty the field
   with **Notes ▸ Find and Replace…** (find `.+` as a regular expression, replace with
   nothing, and pick that field under "In"), then run **Fill Missing Fields…**.
+- Sorting covers the new cards of every profile with a Frequency field, including suspended ones,
+  but not cards that are in a filtered deck at the time. Cards whose profiles use different
+  frequency lists are sorted separately. The lowest number comes first, so replace word counts
+  from before 0.4.0 before you sort. Wordwise tells you if a card's number differs from your list.
+- Sorting doesn't touch review dates, because moving them works against Anki's spacing. To work
+  through a backlog of reviews by frequency, use a filtered deck, for example with the search
+  `is:due Frequency:_` for words with a one-digit rank, then `Frequency:__`, and so on.
 - Image search requires network access and at least one of the two API keys.
   Pexels is tried first; Pixabay is only used if Pexels finds nothing (missing
   key, no results, or a request error) — the fetch report shows both providers'
