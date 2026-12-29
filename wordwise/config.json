@@ -5,5 +5,6 @@
     "deepl_api_key": "",
     "profiles": [],
     "overwrite_existing": false,
-    "auto_fill": false
+    "auto_fill": false,
+    "auto_sort": false
 }

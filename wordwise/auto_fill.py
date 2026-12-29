@@ -1,4 +1,4 @@
-"""Runs the daily automatic fill (see daily.py) while Anki is open."""
+"""Runs the daily automatic fill (see daily.py) while Anki is open, and sorts new cards after it."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from aqt.operations import CollectionOp, QueryOp
 from aqt.qt import QTimer
 from aqt.utils import tooltip
 
-from . import config_schema, daily
+from . import card_order, config_schema, daily
 from .misses import Misses
 
 _CHECK_EVERY_MS = 20_000
@@ -37,11 +37,26 @@ class _Fill:
         self.stopped = False
 
 
+def _in_main_window() -> bool:
+    return mw.app.activeWindow() in (None, mw)
+
+
+def _can_sort() -> bool:
+    # When the order changes during a review, Anki replaces the card on the screen.
+    return mw.state != "review" and _in_main_window() and not mw.progress.busy()
+
+
+def _tell(text: str) -> None:
+    tooltip(html.escape(text).replace("\n", "<br>"), period=_TOOLTIP_MS, parent=mw)
+
+
 class _AutoFill:
     def __init__(self) -> None:
         self._fill: Optional[_Fill] = None
         self._not_before = 0.0
         self._profile_open = False
+        # When to sort new cards; None if there is no need.
+        self._sort_from: Optional[float] = None
 
     def on_profile_open(self) -> None:
         self._profile_open = True
@@ -51,6 +66,9 @@ class _AutoFill:
         # Called before Anki syncs, so what was fetched so far is synced as well.
         self._profile_open = False
         self.stop()
+        if self._sort_from is not None:
+            self._sort_from = None
+            card_order.apply(mw.col, card_order.plan(mw.col, config_schema.get_config()))
 
     def check(self) -> None:
         """Called regularly: start, save or do nothing."""
@@ -59,6 +77,8 @@ class _AutoFill:
             return
         if self._fill is not None:
             self._save_if_possible(self._fill)
+        elif self._sort_from is not None and time.time() >= self._sort_from and _can_sort():
+            self._sort()
         elif time.time() >= self._not_before and daily.is_due(mw.pm.name, date.today()):
             cfg = config_schema.get_config()
             if cfg["auto_fill"] and cfg["profiles"]:
@@ -95,7 +115,7 @@ class _AutoFill:
     def _save_if_possible(self, fill: _Fill) -> None:
         # Saving reloads the note in an open editor, which could disturb typing.
         # The next check tries again.
-        if fill.outcome is None or fill.saving or mw.app.activeWindow() not in (None, mw):
+        if fill.outcome is None or fill.saving or not _in_main_window():
             return
         if not fill.fetched:
             self._finish(fill, 0, fill.error)
@@ -120,7 +140,26 @@ class _AutoFill:
         if error is not None:
             text = f"{text}\nWordwise's daily fill failed: {error}".strip()
         if text:
-            tooltip(html.escape(text).replace("\n", "<br>"), period=_TOOLTIP_MS, parent=mw)
+            _tell(text)
+        if config_schema.get_config()["auto_sort"]:
+            # Leave time to read the message above, because the next one replaces it.
+            self._sort_from = time.time() + _TOOLTIP_MS / 1000
+
+    def _sort(self) -> None:
+        self._sort_from = None
+        cfg, planned_col = config_schema.get_config(), mw.col
+
+        def on_planned(plan: card_order.Plan) -> None:
+            if mw.col is not planned_col or not plan.queues:
+                return
+            if not _can_sort():
+                self._sort_from = time.time()
+                return
+            CollectionOp(mw, lambda col: card_order.apply(col, plan)).success(
+                lambda _: _tell(daily.sorted_message(plan))
+            ).run_in_background()
+
+        QueryOp(parent=mw, op=lambda col: card_order.plan(col, cfg), success=on_planned).run_in_background()
 
     def stop(self) -> None:
         """Save what was fetched so far and leave the rest for later."""

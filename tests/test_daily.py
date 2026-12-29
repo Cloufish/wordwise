@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 from helpers import CFG, make_note
 
-from wordwise import daily, dictionary, forvo, images, translate
+from wordwise import card_order, daily, dictionary, forvo, images, translate
 from wordwise.misses import Misses
 
 MONDAY, TUESDAY = date(2026, 12, 28), date(2026, 12, 29)
@@ -211,3 +211,16 @@ def test_message_reports_the_dictionary_limit(add, fetch, api, monkeypatch, cloc
     add(Word="Haus")
     _, outcome = fetch()
     assert "1,000 requests an hour" in daily.message(1, outcome, [])
+
+
+def test_message_after_sorting():
+    planned = card_order.Plan(queues=[[1, 2]], card_count=2)
+    assert daily.sorted_message(planned) == "Wordwise sorted your new cards by frequency."
+
+
+def test_message_after_sorting_mentions_numbers_that_do_not_fit():
+    """They can be old word counts, which put rare words first."""
+    planned = card_order.Plan(queues=[[1, 2]], card_count=2, differing=2, example=("Haus", 26943, 301))
+    text = daily.sorted_message(planned)
+    assert '"Haus" has 26943 instead of 301' in text
+    assert "Sort New Cards by Frequency" in text
