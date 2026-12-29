@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center">Add a word to Anki. Wordwise fills in the rest of the card.</p>
+<p align="center">Add a word, sentence, transcription, definition to Anki Wordwise fills in the rest of the card.</p>
 
 <p align="center">
   <a href="https://github.com/Cloufish/wordwise/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Cloufish/wordwise?label=release&color=4b7296"></a>
