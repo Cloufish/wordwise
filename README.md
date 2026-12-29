@@ -1,253 +1,147 @@
-# Wordwise
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg">
+    <img alt="Wordwise" src="docs/images/wordmark-light.svg" width="400">
+  </picture>
+</h1>
 
-An Anki add-on for language learners. For each note, it can fill in:
+<p align="center">Add a word to Anki. Wordwise fills in the rest of the card.</p>
 
-1. A **frequency** field — the word's rank in an offline frequency list, e.g. `255` for the
-   255th most common word.
-2. An **Image** field — a photo fetched from [Pexels](https://www.pexels.com/api/)
-   (falling back to [Pixabay](https://pixabay.com/api/docs/) if Pexels finds nothing)
-   to help memorize the word.
-3. A **Gender** field — a noun's grammatical gender.
-4. An **IPA** field — the pronunciation in phonetic script, e.g. `[haʊ̯s]`.
-5. Up to three **Irregular forms** fields — e.g. `geht`, `ging` and `ist gegangen`, or
-   `Häuser` (German, French, Spanish and English).
-6. A **Translation** field — your example sentence translated by
-   [DeepL](https://www.deepl.com/) (needs a DeepL API key).
-7. A **Pronunciation** field — a native speaker's recording from
-   [Forvo](https://forvo.com/), saved as an MP3 in your collection (needs a paid Forvo
-   API plan).
+<p align="center">
+  <a href="https://github.com/Cloufish/wordwise/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Cloufish/wordwise?label=release&color=4b7296"></a>
+  <a href="https://github.com/Cloufish/wordwise/actions/workflows/ci.yml"><img alt="Test results" src="https://github.com/Cloufish/wordwise/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+</p>
 
-Gender, IPA and irregular forms come from [freedictionaryapi.com](https://freedictionaryapi.com/),
-which is based on Wiktionary and needs no key.
+<p align="center">
+  <img alt="Front and back of an Anki card for the German word “der Leuchtturm”. The back shows its gender, a picture of a lighthouse, the translated sentence and the plural." src="docs/images/card.png" width="720">
+</p>
 
-It can also **sort your new cards** by frequency, so you learn the most common words first.
+Wordwise is an add-on for [Anki](https://apps.ankiweb.net/) that does the slow part of making
+vocabulary cards. It looks up each word and fills in the fields you choose, in the note types
+you already have. The card above uses the [note type](#the-cards-in-the-pictures) from this
+repository.
 
-Field mapping is configurable per Note Type, so it works with any deck layout. Every
-field except the word and the image is optional.
+## What it fills in
 
-## Setup
+| Field | Example | Source | API key |
+| --- | --- | --- | --- |
+| **Frequency** | `301`, for the 301st most common word | A word list on your computer | None |
+| **Image** | A photo of what the word means | Pexels, then Pixabay | Free |
+| **Gender** | `neuter` | Wiktionary | None |
+| **IPA** | `[haʊ̯s]` | Wiktionary | None |
+| **Irregular forms** | *geht, ging, ist gegangen* | Wiktionary | None |
+| **Pronunciation** | A native speaker's recording | Forvo | Paid |
+| **Translation** | Your example sentence in English, or another language | DeepL | Free |
 
-1. **Get a frequency list.** Download the list for your target language from
-   [hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords)
-   (e.g. `content/2018/en/en_50k.txt` for English) and save it somewhere on disk.
-   A `.json` file works too, if it is an array of words with the most common first:
-   `["Ich", "ist", "ich", …]`.
-2. **Get image API keys.**
-   - **Pexels** (primary): sign up for a free key at https://www.pexels.com/api/.
-   - **Pixabay** (fallback, optional but recommended): sign up for a free key at
-     https://pixabay.com/api/docs/ (the key is shown right on that docs page once
-     logged in). Used automatically when Pexels finds nothing for a word.
-   - **Forvo** (optional, for pronunciations): subscribe at
-     https://api.forvo.com/plans-and-pricing/. The Non-Profit plan covers individual,
-     non-commercial use with Anki.
-   - **DeepL** (optional, for translating sentences): create a key at
-     https://www.deepl.com/pro-api. The free plan covers 500,000 characters a month. Keys of
-     paid plans work too, but DeepL charges for what they translate.
-3. **Install the add-on.** Download `wordwise.ankiaddon` from the
-   [latest release](https://github.com/Cloufish/wordwise/releases/latest) and open it
-   with Anki (Tools ▸ Add-ons ▸ Install from file…), then restart Anki. For
-   development, instead copy (or symlink) the `wordwise/` folder into your Anki
-   `addons21` directory (find it via Anki: Tools ▸ Add-ons ▸ View Files), then restart Anki.
-4. **Configure it.** Open the Wordwise settings dialog either via the main Anki
-   window's **Tools ▸ Wordwise Settings…** menu item, or via **Tools ▸ Add-ons**
-   → select "wordwise" in the list → **Config** button (both open the same dialog).
-   - Paste your API keys.
-   - **Overwrite existing field content when fetching**: off by
-     default (fetching only fills in blank fields). Turn it on to re-fetch and
-     replace values that are already there — this applies globally, to both the
-     editor button and the Browser bulk action.
-   - Click **Add…** to create a profile, and pick a Note Type. Fields with the usual names,
-     such as "Word", "Gender" or "Irregular Forms 1", are suggested. Set what you don't
-     need to "(none)".
-   - **Language of the words** is an ISO 639-1/639-3 code (e.g. `de`, `fr`, `es`, `ja`).
-     It applies to gender, IPA, irregular forms and the sentence.
-   - **Word** can include an article or several forms: *der Hund* is looked up as *Hund*,
-     and *beau, belle* as *beau*. The card itself isn't changed.
-   - **Definition** (optional) improves two things. Images are searched with its first
-     meaning instead of the word, since Pexels/Pixabay return better results in English:
-     with "1. house, building" and "2. home" on separate lines, the search is for "house,
-     building". It also picks the right dictionary entry for a word that has several. *See*
-     with the definition "lake" is masculine, and with "sea" feminine.
-     If the definition names the word type, such as "(n.)", "(v.)" or a line with "Noun",
-     that is used as well, but it doesn't have to.
-   - **Gender** is only filled in for nouns: `masculine`, `feminine` or `neuter`, joined with
-     `/` if a word has more than one. Without a word type in the definition, a word counts as
-     a noun if that is its main use in the dictionary, so French *manger* gets none.
-   - **Irregular forms** are filled in only for words that break the rules:
-     - Verbs get their key forms. German: *geht, ging, ist gegangen*; French: *prends, pris,
-       prendrai*; Spanish: *tengo, tuve, tenido*; English: *went, gone*. "ist" or "est" marks
-       verbs that form the perfect with *sein* or *être*.
-     - Nouns get an irregular plural, such as *chevaux* or *mice*. German plurals follow no
-       single rule, so they are always filled in unless they are the same as the singular.
-     - Adjectives and adverbs get the forms that are irregular: *besser, am besten*, or
-       *belle, beaux, bel*.
+All of these are optional, except that your note type needs a field for the image. Without a key,
+that field just stays empty. Irregular forms work for German, French, Spanish and English. The
+other fields work for any language that their source covers.
 
-     The three fields are filled in together, and only if all of them are blank. If you
-     choose fewer fields, the last one gets the remaining forms.
-   - **Translation** needs the **Sentence** field and a language to translate into, e.g. `en`.
-     It also works for cards that only have a sentence.
-   - **Pronunciation** saves the best-rated Forvo recording of the word and writes a
-     `[sound:…]` tag, which Anki plays on the card. Its language is a Forvo code such as `de`
-     ([full list](https://forvo.com/languages-codes/)), if it differs from the language of the
-     words.
-   - **Deck** limits the whole profile, including its languages, to one deck and its
-     sub-decks. Leave it as "(all decks)" to cover every deck. You can add several
-     profiles for the same Note Type, e.g. one per language: the one with the most
-     specific deck wins, and an "(all decks)" profile is the fallback. Notes no profile
-     covers are skipped. Renaming or moving a deck doesn't break its profile.
+Wordwise can also [put your new cards in order](#learn-the-most-common-words-first), so that you
+learn the most common words first.
 
-   To color a card's background by gender, add the code below to the card template.
-   Words with several genders keep the default color.
-   ```html
-   {{#Gender}}<div class="card {{Gender}}">{{/Gender}}
-   ...your existing card content...
-   </div>
-   ```
-   and to its CSS:
-   ```css
-.card {
-  --bg-main-color: #f4f1de;
-  --bg-title-color: #e07a5f;
-	--bg-box-color: #8f5d5d;
-	
-	--targetLang-color: #9b2f40;
-	--targetLang-font: sans-serif;
-	--nativeLang-color: #3D405B;
-	--nativeLang-font: sans-serif;
+## Get started
 
-  --border-main-color: #8f5d5d;
-  --border-box-color: #8f5d5d;
+You need Anki 2.1.50 or newer on a computer.
 
-  --text-main-color: #eee5e9;
-  --text-title-color: #ffffff;
-  --text-box-color: #eee5e9;
+1. **Install the add-on.** Download `wordwise.ankiaddon` from the
+   [latest release](https://github.com/Cloufish/wordwise/releases/latest). In Anki, open
+   **Tools ▸ Add-ons ▸ Install from file…**, choose the file, then restart Anki.
+2. **Get a word list** for the Frequency field. Open your language's folder in
+   [FrequencyWords](https://github.com/hermitdave/FrequencyWords/tree/master/content/2018) and
+   download the file that ends in `_50k.txt`, such as `de_50k.txt` for German.
+3. **Get a key for images.** Sign up for a free [Pexels API key](https://www.pexels.com/api/).
+4. **Tell Wordwise about your cards.** In **Tools ▸ Wordwise Settings…**, paste the key, click
+   **Add…** and pick your note type. Fields with common names are already matched. Check them, and
+   set the ones you don't want to "(none)". Under **Language of the words**, enter a code such as
+   `de`, `fr` or `ja`.
 
-  --alt-color: #9c5561;
+   <img alt="The profile window, with a note type, the fields to read and the fields to fill" src="docs/images/profile.png">
 
-  font-family: sans-serif,Menlo, Monaco;
-  font-size: 1rem;
-  background-color: var(--bg-main-color);
-  color: var(--text-main-color);
-  margin: 8px;
+5. **Fill your cards.** Run **Tools ▸ Wordwise: Fill Missing Fields…**. It tells you what it found
+   and asks before it changes anything.
 
-  --border-main-color: #4f4944;
-  background-color: #6b625c; /* warm neutral gray — deliberately desaturated */
-}
+You can skip steps 2 and 3 if you don't want frequencies or images. Translations and recordings need
+their own keys, from [DeepL](https://www.deepl.com/en/pro-api) and
+[Forvo](https://api.forvo.com/plans-and-pricing/).
 
+## Fill in cards
 
+| When | How |
+| --- | --- |
+| While you add or edit a note | Click <img alt="the Wordwise logo" src="docs/images/icon.svg" width="18" align="top"> in the editor's toolbar |
+| For the notes you select | In the Browser, **Notes ▸ Wordwise: Fetch All Fields** |
+| For every note with blanks | **Tools ▸ Wordwise: Fill Missing Fields…** |
+| Every day, without a click | In the settings, tick **Fill missing fields automatically once a day, while Anki is open** |
 
-.card.masculine {
-  --border-main-color: #2f4759;
-  background-color: #3e5c76; /* muted slate blue — masculine */
-}
-.card.feminine {
-  --border-main-color: #7a2e40;
-  background-color: #9c3d54; /* muted berry red — feminine */
-}
-.card.neuter {
-  --border-main-color: #445a3f;
-  background-color: #5b7553; /* muted sage green — neuter */
-}
-   ```
+Wordwise only fills blank fields, unless you turn on **Overwrite existing field content when
+fetching**. Even then, the last two ways never replace anything. **Edit ▸ Undo** reverts a whole
+fill at once.
 
-## Usage
+## Learn the most common words first
 
-- **Every note with blanks**: **Tools ▸ Wordwise: Fill Missing Fields…** scans all
-  notes whose Note Type has a profile, shows how many have blank fields, and fills them
-  once you confirm. It never changes existing values, even with overwrite turned on. Blank
-  images, pronunciations and translations are only counted if an API key for them is set.
-  Words that aren't in your frequency list are left out, and so are searches that found
-  nothing in the last 30 days. Genders of words that aren't nouns and irregular forms of
-  regular words are left out for good. The two ways below search for all of these again.
-- **Automatically, once a day**: turn on **Fill missing fields automatically once a
-  day, while Anki is open** in Wordwise Settings. It does the same as **Fill Missing
-  Fields…** without asking, shortly after you open Anki and after its sync, or when a new
-  day starts while Anki is open. You can keep reviewing: everything is looked up in the
-  background and saved at once at the end, and a message says how many notes were filled.
-  See [Notes](#notes) for its limits.
+**Tools ▸ Wordwise: Sort New Cards by Frequency…** puts your new cards in the order of their
+Frequency field. Cards without a frequency go last, and cards you have already studied don't
+change.
 
-  Also turn on **Then sort new cards by frequency** to run the sorting described below after
-  each daily fill, without asking.
+Cards you add later join the end of the queue. Run it again after adding some, or tick **Then sort
+new cards by frequency, most common words first** in the settings to sort after each daily fill.
 
-- **Single note**: while editing a note, click the **WW** button in the editor toolbar.
-- **Multiple notes**: in the Browser, select the notes, then use
-  **Notes ▸ Wordwise: Fetch All Fields**. A progress window shows
-  which note is currently being processed (e.g. "note 12/50 — Rechnung") and can
-  be cancelled partway through — already-processed notes keep their changes.
-- **Most common words first**: **Tools ▸ Wordwise: Sort New Cards by Frequency…** puts new
-  cards in the order of their Frequency field, once you confirm. Cards without a number in
-  that field go last, in their old order. Cards you have already studied don't change. Cards
-  you add later join the end, so run it again after adding some, or let the daily fill do it.
+If your deck options show new cards in another order, Wordwise tells you which ones to change.
 
-  Anki's deck options also affect the order. If yours don't follow the sorted one, Wordwise says
-  so. In the options of the deck you study, set **New card gather order** to *Ascending position*
-  and **New card sort order** to *Order gathered*.
+## Services, limits and privacy
 
-**Edit ▸ Undo** reverts a whole bulk fetch at once. If something else changes your
-collection while it runs, such as another add-on, it can take more than one undo.
+| Service | Used for | What is sent | Limits |
+| --- | --- | --- | --- |
+| [freedictionaryapi.com](https://freedictionaryapi.com/) | Gender, IPA, irregular forms | The word | 1,000 requests an hour, set by the site |
+| [Pexels](https://www.pexels.com/api/) | Images | The first meaning in the definition, or else the word | Wordwise stops at 180 searches an hour |
+| [Pixabay](https://pixabay.com/api/docs/) (optional) | Images that Pexels doesn't have | The same | 100 searches a minute, set by the site |
+| [DeepL](https://www.deepl.com/en/pro-api) | Translation | Your example sentence | 500,000 characters a month on the free plan |
+| [Forvo](https://api.forvo.com/plans-and-pricing/) | Pronunciation | The word | Wordwise stops at 300 requests a day, about 150 words |
 
-Otherwise, by default, fields that already have content are left untouched — fetching only
-fills in blanks. Enable **Overwrite existing field content** in
-Wordwise Settings to always re-fetch and replace instead.
+Wordwise only contacts a service if you have chosen a field for it and, where one is needed,
+entered a key. Frequencies are looked up on your computer. Your keys are stored in the add-on's
+settings there. On its free plan, DeepL
+[may keep the texts it translates](https://www.deepl.com/en/pro-license).
 
-## Notes
+## The cards in the pictures
 
-- Frequency lookup is fully offline; if a word isn't in your list file, the frequency
-  field is left blank. Capitals matter if the list has them: *Weg* (path) and *weg*
-  (gone) can have different ranks. A word that isn't listed with the same capitals
-  gets the best rank among its other spellings. Ranks from different lists can't be
-  compared.
-- Versions before 0.4.0 saved the word's count instead of its rank, and only some of its
-  genders. To replace those values, select the notes in the Browser and empty the field
-  with **Notes ▸ Find and Replace…** (find `.+` as a regular expression, replace with
-  nothing, and pick that field under "In"), then run **Fill Missing Fields…**.
-- Sorting covers the new cards of every profile with a Frequency field, including suspended ones,
-  but not cards that are in a filtered deck at the time. Cards whose profiles use different
-  frequency lists are sorted separately. The lowest number comes first, so replace word counts
-  from before 0.4.0 before you sort. Wordwise tells you if a card's number differs from your list.
-- Before you turn on the sorting after the daily fill, run it once from the menu, because only
-  that tells you about unsuitable numbers and deck options in advance. The automatic one waits
-  while you review, since Anki would replace the card on the screen. It then runs when you leave
-  the review or close Anki.
-- Sorting doesn't touch review dates, because moving them works against Anki's spacing. To work
-  through a backlog of reviews by frequency, use a filtered deck, for example with the search
-  `is:due Frequency:_` for words with a one-digit rank, then `Frequency:__`, and so on.
-- Image search requires network access and at least one of the two API keys.
-  Pexels is tried first; Pixabay is only used if Pexels finds nothing (missing
-  key, no results, or a request error) — the fetch report shows both providers'
-  error reasons when neither finds anything. Per both providers' terms, images
-  are downloaded and stored in Anki's media folder rather than hotlinked — which
-  the add-on already does by design (`images.save_to_media`). Wordwise stays
-  below the providers' limits, so that your keys don't get blocked: at most 180 Pexels
-  searches in any 60 minutes (the limit is 200) and about one search per second. A bulk
-  fetch with more images than that fills in everything else first, then waits for the
-  remaining images. You can cancel the wait and run **Fill Missing Fields…** later.
-  If Pexels refuses a request, no more images are fetched in that run.
-- The automatic fill handles up to 500 notes a day, newest first, within the same Pexels
-  and Forvo limits. It doesn't wait for Pexels: images over the hourly limit are left for
-  the next day. If you have many blank fields, run **Fill Missing Fields…** once first.
-  Your own edits made during the fill are kept. While the Browser or another Anki window
-  is active, saving waits until you are back in the main window. If you close Anki or
-  start a fill yourself, what was found so far is saved; without internet it tries again
-  after 30 minutes. Add-ons only run while Anki is open. To run it on days you don't open
-  Anki, let your system start Anki at a set time, e.g. with Windows Task Scheduler.
-- Wordwise makes at most 300 Forvo requests a day, below the Non-Profit plan's 500.
-  Looking up a word and downloading its recording count as one request each, so that
-  is about 150 words. The count resets at 22:00 UTC, like Forvo's, and is kept per
-  computer. When the limit is reached or Forvo refuses a request during a
-  bulk fetch, the other fields are still filled; run **Fill Missing Fields…** later to
-  continue. The speaker's username is part of the saved file's name. If you share a
-  deck with these recordings, check Forvo's [license](https://forvo.com/license/) and
-  credit "Pronunciations by Forvo".
-- freedictionaryapi.com allows 1,000 requests an hour. One request covers the gender, IPA and
-  irregular forms of a word. If the limit is reached during a bulk fetch, the other fields
-  are still filled; run **Fill Missing Fields…** an hour later to continue. Its data comes
-  from Wiktionary under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), so
-  credit Wiktionary if you share a deck with it. Not every word has an IPA or gender there.
-- For translations, your sentences are sent to DeepL. According to its
-  [terms](https://www.deepl.com/en/pro-license), it may keep texts sent with a free plan. When
-  the monthly characters are used up, the other fields are still filled.
-# wordwise
+<img alt="The backs of three cards: “der Baum” in blue, “die Blume” in red and “das Buch” in green" src="docs/images/genders.png" width="720">
+
+The covers show a word's gender: blue with trees for masculine, red with tulips for feminine,
+green with leaves for neuter. To get this note type, download
+[vocabulary-covers.apkg](_NOTE%20TEMPLATE/vocabulary-covers.apkg) and open it with Anki. It adds
+the note type **Vocabulary Covers** and four example cards.
+
+Two things to know when you set it up in Wordwise:
+
+- It has no Frequency field. If you want one, add it in **Tools ▸ Manage Note Types ▸ Fields…**.
+- For Forvo recordings, choose the field `Pronunciation2`. `Pronunciation` is for a recording of
+  the sentence.
+
+Wordwise doesn't need this note type. To color your own cards by gender, see the
+[guide](docs/guide.md#color-your-own-cards-by-gender).
+
+## Questions
+
+**Does it work on my phone?**
+Add-ons only run in Anki on a computer. Once filled in there, your cards sync to AnkiDroid and
+AnkiMobile as usual.
+
+**Why is a field still empty?**
+The word may not be in your list or in the dictionary, or a search in the last 30 days found
+nothing. Words that aren't nouns get no gender, and regular words get no irregular forms. To
+search again now, open the note and click the Wordwise button.
+
+**Can I use different settings for each language?**
+Yes. Add a profile for each deck. It also covers the deck's sub-decks.
+
+**My frequencies look wrong.**
+Versions before 0.4.0 saved how often a word occurs instead of its rank. Here is
+[how to replace the old numbers](docs/guide.md#replace-frequencies-from-before-version-040).
+
+The [guide](docs/guide.md) explains every setting and limit in detail. If something doesn't work,
+[open an issue](https://github.com/Cloufish/wordwise/issues), but leave out your API keys.
 
 ## Development
 
@@ -257,11 +151,21 @@ ruff check .
 pytest
 ```
 
-CI runs these on every push to `main` and every pull request, and attaches a built
-`wordwise.ankiaddon` to the run. To release, set `human_version` in
-`wordwise/manifest.json`, commit, then push a matching tag:
+To try your changes, copy or symlink the `wordwise/` folder into Anki's `addons21` folder
+(**Tools ▸ Add-ons ▸ View Files**) and restart Anki.
 
-```sh
-git tag v0.2.0
-git push origin v0.2.0
-```
+CI runs the checks on every pull request and every push to `main`, with the oldest supported Anki
+and the latest one. To release, set `human_version` in `wordwise/manifest.json`, commit, then push
+a matching tag such as `v0.8.0`. CI then publishes the add-on.
+
+## Credits
+
+- Gender, IPA and irregular forms come from [Wiktionary](https://www.wiktionary.org/), under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), through freedictionaryapi.com.
+- Photos are provided by [Pexels](https://www.pexels.com/) and [Pixabay](https://pixabay.com/), and
+  pronunciations by [Forvo](https://forvo.com/).
+- The word lists are [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave.
+- The logo's lettering is [Grenze](https://fonts.google.com/specimen/Grenze) by Omnibus-Type, under
+  the [SIL Open Font License](https://openfontlicense.org/).
+
+If you share a deck, see [what to credit](docs/guide.md#share-your-deck).

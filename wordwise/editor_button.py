@@ -11,6 +11,14 @@ from . import config_schema, fetcher, profiles
 from .misses import Misses
 
 
+# Part of the page rather than an image file, because Anki inverts button images in night mode.
+_LOGO = (
+    '<svg viewBox="0 0 240 188" style="display: block; height: 1.15em; margin: auto">'
+    '<path fill="#cf9526" d="M0 0L60 96V188L0 92Z"/><path fill="#4b7296" d="M60 96L120 0V92L60 188Z"/>'
+    '<path fill="#b8496a" d="M120 0L180 96V188L120 92Z"/><path fill="#648a58" d="M180 96L240 0V92L180 188Z"/>'
+    "</svg>"
+)
+
 def _on_success(editor: Editor, result: fetcher.FetchResult) -> None:
     if result.missing_fields:
         names = ", ".join(result.missing_fields)
@@ -86,7 +94,7 @@ def _on_editor_did_init_buttons(buttons: list, editor: Editor) -> None:
         cmd="wordwise_fetch",
         func=_fetch_current_note,
         tip="Wordwise: Fetch All Fields",
-        label="WW",
+        label=_LOGO,
     )
     buttons.append(button)
 
