@@ -8,6 +8,7 @@ from typing import Optional
 from . import storage
 
 RETRY_DAYS = 30
+_NEVER = "9999-12-31"
 _FILE = "misses.json"
 
 
@@ -25,6 +26,14 @@ class Misses:
 
     def is_known(self, key: Optional[str]) -> bool:
         return not self._search_again and key in self._days
+
+    def is_settled(self, key: Optional[str]) -> bool:
+        return self._days.get(key) == _NEVER
+
+    def settle(self, key: str) -> None:
+        """For answers that won't change, so that scans never repeat the lookup."""
+        self._days[key] = _NEVER
+        self._save()
 
     def add(self, key: str) -> None:
         self._days[key] = _today().isoformat()

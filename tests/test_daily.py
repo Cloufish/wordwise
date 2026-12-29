@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 from helpers import CFG, make_note
 
-from wordwise import daily, forvo, images
+from wordwise import daily, dictionary, forvo, images, translate
 from wordwise.misses import Misses
 
 MONDAY, TUESDAY = date(2026, 12, 28), date(2026, 12, 29)
@@ -179,3 +179,35 @@ def test_message_reports_refused_pronunciations(add, fetch, cfg, monkeypatch):
     monkeypatch.setattr(forvo, "search_and_download", lambda *args: refused)
     _, outcome = fetch()
     assert "Forvo HTTP 400: bad key" in daily.message(0, outcome, [])
+
+
+def test_translation_of_a_sentence_changed_meanwhile_is_dropped(col, add, fetch, cfg, monkeypatch):
+    cfg["deepl_api_key"] = "key"
+    cfg["profiles"][0].update(sentence_field="Sentence", translation_field="Translation", translation_language="en")
+    monkeypatch.setattr(translate, "translate", lambda *args: translate.Translation("The house."))
+    kept, changed = add(Word="Haus", Sentence="Das Haus."), add(Word="Haus", Sentence="Das Haus.")
+    fetched, _ = fetch()
+    note = col.get_note(changed)
+    note["Sentence"] = "Mein Haus."
+    col.update_note(note)
+    assert daily.save(col, fetched).count == 1
+    assert col.get_note(kept)["Translation"] == "The house."
+    assert col.get_note(changed)["Translation"] == ""
+
+
+def test_message_reports_refused_translations(add, fetch, cfg, monkeypatch):
+    cfg["deepl_api_key"] = "key"
+    cfg["profiles"][0].update(sentence_field="Sentence", translation_field="Translation", translation_language="en")
+    add(Word="Haus", Sentence="Das Haus.")
+    refused = translate.Translation(error="DeepL HTTP 403: bad key", refused=True)
+    monkeypatch.setattr(translate, "translate", lambda *args: refused)
+    _, outcome = fetch()
+    assert "DeepL HTTP 403: bad key" in daily.message(0, outcome, [])
+
+
+def test_message_reports_the_dictionary_limit(add, fetch, api, monkeypatch, clock):
+    monkeypatch.setattr(dictionary, "time", clock)
+    api["response"] = urllib.error.HTTPError("http://x", 429, "Too Many Requests", {}, None)
+    add(Word="Haus")
+    _, outcome = fetch()
+    assert "1,000 requests an hour" in daily.message(1, outcome, [])

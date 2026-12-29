@@ -1,7 +1,9 @@
-import pytest
-from helpers import CFG, make_note
+import urllib.error
 
-from wordwise import bulk, forvo, misses
+import pytest
+from helpers import CFG, REPLIES, make_note
+
+from wordwise import bulk, dictionary, forvo, misses, translate
 
 KEYS = {**CFG, "pixabay_api_key": "key"}
 
@@ -133,3 +135,41 @@ def test_counts_notes_it_cannot_fill(notes, run):
     assert run(notes(2), note_type="Other").skipped_no_profile == 2
     summary = run(notes(2), image_field="Renamed")
     assert summary.skipped_missing_fields == 2 and "Renamed" in summary.last_missing_field
+
+
+SENTENCES = {"sentence_field": "Sentence", "translation_field": "Translation", "translation_language": "en"}
+
+
+def test_deepl_is_not_asked_again_after_refusing(notes, run, monkeypatch):
+    asked = []
+    refusal = translate.Translation(error="DeepL HTTP 456: used up", refused=True)
+    monkeypatch.setattr(translate, "translate", lambda *args: asked.append(args) or refusal)
+    summary = run(notes(5, Sentence="Das Haus."), **SENTENCES)
+    assert len(asked) == 1
+    assert summary.translation_stopped and summary.last_translation_error == "DeepL HTTP 456: used up"
+    assert summary.updated_frequency == 5
+
+
+def test_counts_what_the_new_fields_got(notes, run, monkeypatch, api):
+    monkeypatch.setattr(translate, "translate", lambda *args: translate.Translation("The house."))
+    api["response"] = REPLIES["de/Haus"]
+    ids = notes(2, Sentence="Das Haus.")
+    summary = run(ids, ipa_field="IPA", forms_field_1="Forms 1", **SENTENCES)
+    assert (summary.updated_ipa, summary.updated_forms, summary.updated_translation) == (2, 2, 2)
+    assert summary.notes_touched == 2
+
+
+def test_counts_what_the_dictionary_does_not_have(notes, run, api):
+    api["response"] = {"entries": []}
+    summary = run(notes(1), ipa_field="IPA", forms_field_1="Forms 1")
+    assert (summary.not_found_ipa, summary.not_found_forms) == (1, 1)
+    assert "no dictionary entry" in summary.last_dictionary_error
+
+
+def test_dictionary_is_not_asked_again_after_refusing(notes, run, api, monkeypatch, clock):
+    monkeypatch.setattr(dictionary, "time", clock)
+    api["response"] = urllib.error.HTTPError("http://x", 429, "Too Many Requests", {}, None)
+    summary = run(notes(5), ipa_field="IPA", forms_field_1="Forms 1")
+    assert len(api["urls"]) == 3  # One word, tried three times.
+    assert summary.dictionary_stopped and "1,000 requests an hour" in summary.last_dictionary_error
+    assert summary.updated_frequency == 5 and summary.updated_image == 5

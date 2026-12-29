@@ -8,7 +8,7 @@ from aqt.operations import QueryOp
 from aqt.qt import QAction
 from aqt.utils import askUser, showInfo, showWarning
 
-from . import auto_fill, bulk, config_schema, forvo, images, scan
+from . import auto_fill, bulk, config_schema, forvo, images, scan, translate
 from .misses import RETRY_DAYS, Misses
 
 
@@ -42,7 +42,10 @@ def _show_summary(parent, summary: bulk.BulkSummary, overwrite: bool, total: int
         f"Frequency set: {summary.updated_frequency}  (not found: {summary.not_found_frequency})\n"
         f"Image set: {summary.updated_image}  (not found: {summary.not_found_image})\n"
         f"Gender set: {summary.updated_gender}  (not found: {summary.not_found_gender})\n"
+        f"IPA set: {summary.updated_ipa}  (not found: {summary.not_found_ipa})\n"
+        f"Irregular forms set: {summary.updated_forms}  (regular or not found: {summary.not_found_forms})\n"
         f"Pronunciation set: {summary.updated_audio}  (not found: {summary.not_found_audio})\n"
+        f"Translation set: {summary.updated_translation}\n"
         f"Skipped (empty word field): {summary.skipped_no_word}\n"
         f"Skipped (no profile for note type and deck): {summary.skipped_no_profile}"
     )
@@ -65,13 +68,25 @@ def _show_summary(parent, summary: bulk.BulkSummary, overwrite: bool, total: int
             f"\n\nImages left because of Pexels' hourly limit: {summary.images_left}. "
             "Run Tools ▸ Wordwise: Fill Missing Fields… later to continue."
         )
-    if summary.last_gender_error:
-        text += f"\n\nLast gender error seen: {summary.last_gender_error}"
+    if summary.last_dictionary_error:
+        text += f"\n\nLast dictionary error seen: {summary.last_dictionary_error}"
+    if summary.dictionary_stopped:
+        text += (
+            "\nThe remaining genders, IPA and irregular forms were skipped. "
+            "Run Tools ▸ Wordwise: Fill Missing Fields… in an hour to continue."
+        )
     if summary.last_audio_error:
         text += f"\n\nLast pronunciation error seen: {summary.last_audio_error}"
     if summary.audio_stopped:
         text += (
             "\nThe remaining pronunciations were skipped. Once this is resolved or the daily limit resets, "
+            "run Tools ▸ Wordwise: Fill Missing Fields… to continue."
+        )
+    if summary.last_translation_error:
+        text += f"\n\nLast translation error seen: {summary.last_translation_error}"
+    if summary.translation_stopped:
+        text += (
+            "\nThe remaining translations were skipped. Once this is resolved, "
             "run Tools ▸ Wordwise: Fill Missing Fields… to continue."
         )
     if summary.updated_image:
@@ -149,6 +164,11 @@ def _on_scan_done(found: scan.ScanResult, cfg, misses: Misses) -> None:
             f"\n\nPronunciations to look up on Forvo: {found.audio_lookups}. "
             f"Each takes up to 2 requests, and {forvo.requests_left()} of today's {forvo.DAILY_LIMIT} are left."
         )
+    if found.translation_characters:
+        text += (
+            f"\n\nSentences to send to DeepL: {found.translation_characters:,} characters. "
+            f"Its free plan allows {translate.FREE_CHARACTERS_PER_MONTH:,} a month."
+        )
     text += _left_out(found) + problems + "\n\nFill them now? Existing values are never changed."
     if askUser(text, parent=mw):
         _start_bulk_fetch(mw, found.note_ids, cfg, False, misses, mw.reset)
@@ -172,7 +192,7 @@ def fill_missing_fields() -> None:
 
 
 def _on_browser_menus_did_init(browser: Browser) -> None:
-    action = QAction("Wordwise: Fetch Frequency, Image, Gender && Pronunciation", browser)
+    action = QAction("Wordwise: Fetch All Fields", browser)
     action.triggered.connect(lambda: _fetch_selected(browser))
     browser.form.menu_Notes.addAction(action)
 

@@ -16,8 +16,9 @@ from anki.errors import NotFoundError
 from anki.notes import Note
 
 from . import bulk, net, profiles, scan, storage
-from .fetcher import TARGETS, is_blank
+from .fetcher import TARGETS
 from .misses import Misses
+from .text import is_blank
 
 # Keeps a large backlog from sending thousands of requests in one go.
 MAX_NOTES = 500
@@ -45,9 +46,8 @@ class Prepared:
 @dataclass
 class Fetched:
     note_id: int
-    word_field: str
-    # What the word field contained when the values were looked up.
-    word: str
+    # The fields that the values were looked up with, as they were then.
+    sources: Dict[str, str]
     values: Dict[str, str]
 
 
@@ -94,11 +94,12 @@ def fetch(
         if changed:
             changed.clear()
             values = {name: value for name, value in note.items() if value and value != before[name]}
-            fetched.append(Fetched(note.id, profile["word_field"], before[profile["word_field"]], values))
+            names = [profile["word_field"], profile.get("sentence_field")]
+            fetched.append(Fetched(note.id, {name: before[name] for name in names if name}, values))
 
-        if result.image_set or result.gender_set or result.audio_set:
+        if result.fetched_online:
             unreachable = 0
-        elif any(map(net.is_network_error, (result.image_error, result.gender_error, result.audio_error))):
+        elif any(map(net.is_network_error, result.errors)):
             unreachable += 1
         if unreachable == _MAX_UNREACHABLE:
             outcome.offline = True
@@ -115,7 +116,7 @@ def save(col, fetched: List[Fetched]) -> Saved:
             note = col.get_note(item.note_id)
         except NotFoundError:
             continue
-        if item.word_field not in note or note[item.word_field] != item.word:
+        if any(name not in note or note[name] != value for name, value in item.sources.items()):
             continue
         values = {name: value for name, value in item.values.items() if name in note and is_blank(note[name])}
         if values:
@@ -133,8 +134,12 @@ def message(count: int, outcome: Outcome, problems: List[str]) -> str:
         lines.append(f"Wordwise filled {count} note{'' if count == 1 else 's'}.")
     if outcome.summary.images_stopped:
         lines.append(f"Wordwise stopped fetching images: {outcome.summary.last_image_error}")
+    if outcome.summary.dictionary_stopped:
+        lines.append(f"Wordwise stopped asking the dictionary: {outcome.summary.last_dictionary_error}.")
     if outcome.summary.audio_stopped:
         lines.append(f"Wordwise stopped fetching pronunciations: {outcome.summary.last_audio_error}")
+    if outcome.summary.translation_stopped:
+        lines.append(f"Wordwise stopped translating sentences: {outcome.summary.last_translation_error}")
     if problems:
         lines.append("Fix in Tools ▸ Wordwise Settings…: " + "; ".join(problems))
     return "\n".join(lines)

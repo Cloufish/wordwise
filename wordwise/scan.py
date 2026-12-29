@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List
 
-from . import fetcher, frequency, profiles
-from .fetcher import AUDIO, FREQUENCY, GENDER, IMAGE
+from . import fetcher, profiles
+from .fetcher import AUDIO, FREQUENCY, IMAGE, TARGETS, TRANSLATION
 from .misses import Misses
 
 
@@ -17,6 +17,7 @@ class ScanResult:
     blank_counts: Dict[str, int] = field(default_factory=dict)
     image_lookups: int = 0
     audio_lookups: int = 0
+    translation_characters: int = 0
     # Blank fields left out, because a recent search found nothing...
     known_misses: int = 0
     # ...or because the frequency list doesn't have the word.
@@ -28,6 +29,7 @@ class ScanResult:
 def find_incomplete_notes(col, cfg: dict, misses: Misses) -> ScanResult:
     result = ScanResult()
     finder = profiles.ProfileFinder(col, cfg["profiles"])
+    fillable = _fillable_targets(cfg)
     result.problems.extend(finder.problems)
 
     for note_type_name in dict.fromkeys(profile["note_type"] for profile in cfg["profiles"]):
@@ -53,18 +55,20 @@ def find_incomplete_notes(col, cfg: dict, misses: Misses) -> ScanResult:
                 continue
 
             values = dict(zip(names, joined.split("\x1f")))
-            blank = [t for t in _fillable_targets(profile, cfg) if fetcher.is_blank(values[profile[f"{t}_field"]])]
-            word = fetcher.plain_text(values[profile["word_field"]]) if blank else ""
-            if not word:
+            unfilled = [t for t in fillable if fetcher.is_unfilled(values, fetcher.target_fields(profile, t))]
+            if not unfilled:
                 continue
 
-            query = fetcher.image_query(values, profile)
+            source = fetcher.read_source(values, profile)
             due = []
-            for target in blank:
-                if target == FREQUENCY and frequency.lookup(word, profile["frequency_list_path"]) is None:
+            for target in unfilled:
+                key = fetcher.miss_key(target, profile, cfg, source)
+                if not fetcher.can_look_up(target, source):
+                    continue
+                if target == FREQUENCY and fetcher.frequency_rank(profile, source) is None:
                     result.not_in_list += 1
-                elif misses.is_known(fetcher.miss_key(target, profile, cfg, word, query)):
-                    result.known_misses += 1
+                elif misses.is_known(key):
+                    result.known_misses += not misses.is_settled(key)
                 else:
                     due.append(target)
             if not due:
@@ -72,20 +76,20 @@ def find_incomplete_notes(col, cfg: dict, misses: Misses) -> ScanResult:
             result.note_ids.append(note_id)
             result.image_lookups += IMAGE in due
             result.audio_lookups += AUDIO in due
+            if TRANSLATION in due:
+                result.translation_characters += len(source.sentence)
             for target in due:
-                name = profile[f"{target}_field"]
+                name = ", ".join(fetcher.target_fields(profile, target))
                 result.blank_counts[name] = result.blank_counts.get(name, 0) + 1
 
     return result
 
 
-def _fillable_targets(profile: dict, cfg: dict) -> List[str]:
-    """What could be fetched for this profile: without an API key, some can't be."""
-    targets = [FREQUENCY]
-    if cfg["pexels_api_key"] or cfg["pixabay_api_key"]:
-        targets.append(IMAGE)
-    if profile.get("gender_field"):
-        targets.append(GENDER)
-    if profile.get("audio_field") and cfg["forvo_api_key"]:
-        targets.append(AUDIO)
-    return targets
+def _fillable_targets(cfg: dict) -> List[str]:
+    """What could be fetched at all: without an API key, some targets can't be."""
+    has_key = {
+        IMAGE: cfg["pexels_api_key"] or cfg["pixabay_api_key"],
+        AUDIO: cfg.get("forvo_api_key"),
+        TRANSLATION: cfg.get("deepl_api_key"),
+    }
+    return [target for target in TARGETS if has_key.get(target, True)]
