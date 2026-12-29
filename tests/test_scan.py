@@ -108,3 +108,9 @@ def test_frequency_is_optional(col, profile):
     profile["frequency_field"] = ""
     add(col, Frequency="")
     assert find(col, profile).note_ids == []
+
+
+def test_gender_does_not_count_as_missing_in_languages_without_it(col, profile):
+    add(col, Word="猫", Gender="")
+    found = scan.find_incomplete_notes(col, config({**profile, "gender_language": "ja"}), misses.Misses())
+    assert found.note_ids == []

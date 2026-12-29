@@ -34,11 +34,27 @@ repository.
 | **Translation** | Your example sentence in English, or another language | DeepL | Free |
 
 All of these are optional, except that your note type needs a field for the image. Without a key,
-that field just stays empty. Irregular forms work for German, French, Spanish and English. The
-other fields work for any language that their source covers.
+that field just stays empty.
 
 Wordwise can also [put your new cards in order](#learn-the-most-common-words-first), so that you
 learn the most common words first.
+
+## Languages
+
+Frequencies, images, IPA, recordings and translations work for all of these, but Arabic cards need a
+definition for the image search. The rest depends on the language:
+
+| Language | Gender | Irregular forms | Added to the IPA field |
+| --- | --- | --- | --- |
+| Dutch, French, German, Greek, Italian, Polish, Portuguese, Spanish | Yes | Yes | |
+| Arabic | Yes | Yes | Vowel marks: كِتَاب |
+| English, Korean | None | Yes | |
+| Japanese | None | Yes | Kana: たべる |
+| Chinese (Mandarin) | None | None | Pinyin: *xuéxí* |
+| Vietnamese | None | None | |
+
+For other languages, enter their code. They get everything except irregular forms, as far as the
+sources cover them.
 
 ## Get started
 
@@ -49,12 +65,12 @@ You need Anki 2.1.50 or newer on a computer.
    **Tools ▸ Add-ons ▸ Install from file…**, choose the file, then restart Anki.
 2. **Get a word list** for the Frequency field. Open your language's folder in
    [FrequencyWords](https://github.com/hermitdave/FrequencyWords/tree/master/content/2018) and
-   download the file that ends in `_50k.txt`, such as `de_50k.txt` for German.
+   download the file that ends in `_50k.txt`, such as `de_50k.txt` for German. For Japanese, Korean
+   and Vietnamese, [another list is better](docs/guide.md#lists-for-japanese-korean-and-vietnamese).
 3. **Get a key for images.** Sign up for a free [Pexels API key](https://www.pexels.com/api/).
 4. **Tell Wordwise about your cards.** In **Tools ▸ Wordwise Settings…**, paste the key, click
    **Add…** and pick your note type. Fields with common names are already matched. Check them, and
-   set the ones you don't want to "(none)". Under **Language of the words**, enter a code such as
-   `de`, `fr` or `ja`.
+   set the ones you don't want to "(none)". Then choose the **Language of the words**.
 
    <img alt="The profile window, with a note type, the fields to read and the fields to fill" src="docs/images/profile.png">
 
@@ -94,6 +110,7 @@ If your deck options show new cards in another order, Wordwise tells you which o
 | Service | Used for | What is sent | Limits |
 | --- | --- | --- | --- |
 | [freedictionaryapi.com](https://freedictionaryapi.com/) | Gender, IPA, irregular forms | The word | 1,000 requests an hour, set by the site |
+| [Wiktionary](https://en.wiktionary.org/) | Chinese and Japanese: the main spelling and the kana | The word | None published; 1 or 2 pages a word |
 | [Pexels](https://www.pexels.com/api/) | Images | The first meaning in the definition, or else the word | Wordwise stops at 180 searches an hour |
 | [Pixabay](https://pixabay.com/api/docs/) (optional) | Images that Pexels doesn't have | The same | 100 searches a minute, set by the site |
 | [DeepL](https://www.deepl.com/en/pro-api) | Translation | Your example sentence | 500,000 characters a month on the free plan |
@@ -113,11 +130,18 @@ green with leaves for neuter. To get this note type, download
 [vocabulary-covers.apkg](_NOTE%20TEMPLATE/vocabulary-covers.apkg) and open it with Anki. It adds
 the note type **Vocabulary Covers** and four example cards.
 
+It works for all the languages above: it underlines the word in your sentence even when its form
+differs, such as *gehen* in "Wir sind ins Kino gegangen", and shows Arabic from right to left.
+
 Two things to know when you set it up in Wordwise:
 
 - It has no Frequency field. If you want one, add it in **Tools ▸ Manage Note Types ▸ Fields…**.
 - For Forvo recordings, choose the field `Pronunciation2`. `Pronunciation` is for a recording of
   the sentence.
+
+To update an older version, open the new file too. If you have added fields, Anki leaves your note type
+as it is and adds a second one, **Vocabulary Covers+**. Then copy the three texts from
+[_NOTE TEMPLATE](_NOTE%20TEMPLATE) into yours, under **Tools ▸ Manage Note Types ▸ Cards…**.
 
 Wordwise doesn't need this note type. To color your own cards by gender, see the
 [guide](docs/guide.md#color-your-own-cards-by-gender).
@@ -156,16 +180,23 @@ To try your changes, copy or symlink the `wordwise/` folder into Anki's `addons2
 
 CI runs the checks on every pull request and every push to `main`, with the oldest supported Anki
 and the latest one. To release, set `human_version` in `wordwise/manifest.json`, commit, then push
-a matching tag such as `v0.8.0`. CI then publishes the add-on.
+a matching tag such as `v0.8.0`. CI then publishes the add-on on GitHub.
+
+AnkiWeb has no interface for automatic uploads, so that last step is manual. The summary of the tag's
+CI run has the file, the link and the text to paste. The text comes from
+[docs/ankiweb.md](docs/ankiweb.md).
 
 ## Credits
 
 - Gender, IPA and irregular forms come from [Wiktionary](https://www.wiktionary.org/), under
-  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), through freedictionaryapi.com.
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), mostly through
+  freedictionaryapi.com.
 - Photos are provided by [Pexels](https://www.pexels.com/) and [Pixabay](https://pixabay.com/), and
   pronunciations by [Forvo](https://forvo.com/).
 - The word lists are [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave.
-- The logo's lettering is [Grenze](https://fonts.google.com/specimen/Grenze) by Omnibus-Type, under
-  the [SIL Open Font License](https://openfontlicense.org/).
+- The logo and the note type use [Grenze](https://fonts.google.com/specimen/Grenze) by Omnibus-Type.
+  The note type's other typeface is a renamed part of
+  [Gentium Book Plus](https://software.sil.org/gentium/) by SIL. Both are under the
+  [SIL Open Font License](https://openfontlicense.org/).
 
 If you share a deck, see [what to credit](docs/guide.md#share-your-deck).

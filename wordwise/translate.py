@@ -8,13 +8,13 @@ import urllib.error
 import urllib.request
 from typing import NamedTuple, Optional
 
-from . import net
+from . import languages, net
 
 # DeepL's figure for its free plan.
 FREE_CHARACTERS_PER_MONTH = 500_000
 
 # DeepL wants to know which variant of these to translate to.
-_VARIANTS = {"EN": "EN-US", "PT": "PT-PT"}
+_VARIANTS = {"EN": "EN-US", "PT": "PT-PT", "ZH": "ZH-HANS"}
 # "Too many requests in a short period": worth another try.
 _BUSY = (429, 529)
 _WAITS = (1, 2, 4)
@@ -33,8 +33,8 @@ def translate(sentence: str, source_language: str, target_language: str, api_key
     if not target_language:
         return Translation(error="no language to translate to configured")
 
-    target = target_language.upper()
-    body = {"text": [sentence], "source_lang": source_language.upper(), "target_lang": _VARIANTS.get(target, target)}
+    source, target = languages.base(source_language).upper(), target_language.upper()
+    body = {"text": [sentence], "source_lang": source, "target_lang": _VARIANTS.get(target, target)}
     host = "api-free.deepl.com" if api_key.endswith(":fx") else "api.deepl.com"
     request = urllib.request.Request(
         f"https://{host}/v2/translate",

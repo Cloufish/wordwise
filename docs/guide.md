@@ -5,6 +5,7 @@ Every setting and limit in detail. For an introduction, see the [README](../READ
 - [Profiles](#profiles)
 - [Fields to read](#fields-to-read)
 - [Fields to fill](#fields-to-fill)
+- [Lists for Japanese, Korean and Vietnamese](#lists-for-japanese-korean-and-vietnamese)
 - [Filling](#filling)
 - [Sorting new cards](#sorting-new-cards)
 - [Limits of the services](#limits-of-the-services)
@@ -29,15 +30,21 @@ Renaming or moving a deck doesn't break its profile.
 ## Fields to read
 
 **Word** can include an article or several forms. *der Hund* is looked up as *Hund*, and
-*beau, belle* as *beau*. The card itself doesn't change.
+*beau, belle* as *beau*. Anything in brackets is left out, such as the kana in 学校[がっこう], and so are
+Arabic vowel marks. The card itself doesn't change.
 
-**Language of the words** is a code such as `de`, `fr`, `es` or `ja` (ISO 639-1 or 639-3). It applies
-to the gender, IPA, irregular forms and the sentence.
+**Language of the words** applies to all fields. Choose one from the list, or type the code of another
+language (ISO 639-1 or 639-3), such as `sv` for Swedish.
+
+- **Portuguese** is there twice, for Portugal and Brazil, because the pronunciation differs.
+- **Chinese** is Mandarin. You can use simplified or traditional characters.
+- **Japanese** words can be in kanji or kana. If several words share a kana spelling, the definition
+  decides, or else the first one in the dictionary is used.
 
 **Definition** is optional and improves two things:
 
 - **Images** are searched with its first meaning instead of the word, because Pexels and Pixabay
-  know English best. With "1. house, building" and "2. home" on separate lines, the search is for
+  know English best. For Arabic you need a definition, since neither site can search in Arabic. With "1. house, building" and "2. home" on separate lines, the search is for
   "house, building".
 - **The dictionary entry** is chosen by it if a word has several. *See* is masculine with the
   definition "lake", and feminine with "sea". If the definition names the word type, such as "(n.)",
@@ -64,17 +71,43 @@ saved in Anki's media folder, so they sync and work offline.
 nouns get one. If the definition doesn't name a word type, a word counts as a noun if that is its
 main use in the dictionary. So French *manger* gets no gender.
 
-**IPA** is the pronunciation in phonetic script. Not every word has one in Wiktionary.
+**IPA** is the pronunciation in phonetic script. Not every word has one in Wiktionary. Three languages
+also get a spelling that is easier to read:
+
+| Language | Example |
+| --- | --- |
+| Chinese: pinyin | xuéxí [ɕy̯ɛ³⁵ ɕi³⁵] |
+| Japanese: kana, if the word has kanji | がっこう [ɡa̠k̚ko̞ː] |
+| Arabic: vowel marks | كِتَاب [ki.taːb] |
 
 **Irregular forms** are only filled in for words that break the rules:
 
-- **Verbs** get their key forms. German: *geht, ging, ist gegangen*. French: *prends, pris, prendrai*.
-  Spanish: *tengo, tuve, tenido*. English: *went, gone*. "ist" or "est" marks verbs that form the
-  perfect with *sein* or *être*.
-- **Nouns** get an irregular plural, such as *chevaux* or *mice*. German plurals follow no single
-  rule, so they are filled in unless they are the same as the singular.
-- **Adjectives and adverbs** get the forms that are irregular, such as *besser, am besten* or
-  *belle, beaux, bel*.
+- **Verbs** get their key forms:
+
+  | Language | Forms | Example |
+  | --- | --- | --- |
+  | Arabic | present, verbal noun | كَتَبَ: يَكْتُبُ, كِتَابَة |
+  | Dutch | present (*hij*), past, participle | *gaan: gaat, ging, gegaan* |
+  | English | past, participle | *go: went, gone* |
+  | French | present (*je*), participle, future | *prendre: prends, pris, prendrai* |
+  | German | present (*er*), past, perfect | *gehen: geht, ging, ist gegangen* |
+  | Greek | past, future | *βλέπω: είδα, θα δω* |
+  | Italian | present (*io*), participle, past historic | *andare: vado, è andato, andai* |
+  | Japanese | polite, *te* form, negative | 食べる: 食べます, 食べて, 食べない |
+  | Korean | present, past, *-(으)니* form | 춥다: 추워요, 추웠어요, 추우니 |
+  | Polish | *ja*, *on*, past (*on*) | *iść: idę, idzie, szedł* |
+  | Portuguese | present (*eu*), past, participle | *fazer: faço, fiz, feito* |
+  | Spanish | present (*yo*), past, participle | *tener: tengo, tuve, tenido* |
+
+  Words like "ist", "est" or "è" mark verbs that form the perfect with *sein*, *être* or *essere*.
+- **Nouns** get an irregular plural, such as *chevaux*, *mice* or *uova*. In Arabic, Dutch, German,
+  Greek and Polish, plurals follow no single rule, so they are filled in unless they are the same as
+  the singular.
+- **Adjectives and adverbs** get the forms that are irregular, such as *besser, am besten*,
+  *belle, beaux, bel* or *lepszy*.
+
+Verbs in Arabic, Greek, Japanese and Polish always get their forms, because the dictionary doesn't say
+which are regular. Chinese and Vietnamese words don't change their form.
 
 The three fields are filled in together, and only if all of them are blank. If you choose fewer, the
 last one gets the remaining forms.
@@ -83,8 +116,22 @@ last one gets the remaining forms.
 another code for the language than the one above, enter it next to the field
 ([list of codes](https://forvo.com/languages-codes/)).
 
-**Translation** needs the Sentence field and a language to translate into, such as `en`. It also works
-for cards that only have a sentence.
+**Translation** needs the Sentence field and a language to translate into. It also works for cards that
+only have a sentence.
+
+## Lists for Japanese, Korean and Vietnamese
+
+The FrequencyWords lists were counted by a program that splits subtitles into words. In three
+languages, the result differs from what is on your cards:
+
+- **Japanese** verbs are cut into pieces, so 食べる isn't listed. There is also no `_50k` file, only
+  `ja_full.txt`.
+- **Korean** words are listed as they occur in a sentence, so dictionary forms such as 먹다 rank far
+  too low.
+- **Vietnamese** is split into syllables, so words of two or more, such as *trường học*, aren't listed.
+
+A list of dictionary forms works better there. Save it as a `.json` file with the most common word
+first: `["する", "言う", "ある"]`.
 
 ## Filling
 
@@ -157,7 +204,9 @@ later to continue.
   recording and downloading it are one request each, so that is about 150 words. The count starts
   again at 22:00 UTC, and is kept separately on each computer.
 - **freedictionaryapi.com** allows 1,000 requests an hour. One request covers the gender, IPA and
-  irregular forms of a word.
+  irregular forms of a word. Words with several spellings can need more.
+- **Wiktionary** is only asked about Chinese and Japanese words, for the spelling that has the full
+  entry and for the kana.
 - **DeepL** translates 500,000 characters a month on its free plan. Keys of paid plans work too, but
   DeepL charges for what they translate.
 

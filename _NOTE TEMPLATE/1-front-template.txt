@@ -3,36 +3,48 @@
 <div class="label">
   <div class="ask">What does this word mean here?</div>
 
-  {{#Sentence}}<div class="sentence{{^Word}} alone{{/Word}}">{{Sentence}}</div>{{/Sentence}}
+  {{#Sentence}}<div class="sentence{{^Word}} alone{{/Word}}" dir="auto">{{Sentence}}</div>{{/Sentence}}
 
-  {{#Word}}<div class="word">{{Word}}</div>{{/Word}}
+  {{#Word}}<div class="word" dir="auto">{{Word}}</div>{{/Word}}
 
   <div class="sounds">
     {{#Pronunciation}}<span>{{Pronunciation}}</span>{{/Pronunciation}}
     {{#IPA}}<span>{{IPA}}</span>{{/IPA}}
     {{#Pronunciation2}}<span>{{Pronunciation2}}</span>{{/Pronunciation2}}
   </div>
+
+  <!-- Never shown: helps to find the word in the sentence -->
+  <div class="known" hidden>{{Irregular Forms 1}}, {{Irregular Forms 2}}, {{Irregular Forms 3}}</div>
 </div>
 
 <script>
 (function () {
+  // 1. The letters tell the language, which decides on the typeface and on where lines
+  //    may end. Kana come first, because Japanese also uses Chinese characters.
+  var letters = [].map.call(document.querySelectorAll('.sentence, .word, .sounds'), function (el) {
+    return el.textContent;
+  }).join('');
+  var lang = /[\u3040-\u30ff]/.test(letters) ? 'ja' : /[\uac00-\ud7af]/.test(letters) ? 'ko'
+    : /[\u3400-\u9fff]/.test(letters) ? 'zh' : /[\u0600-\u06ff]/.test(letters) ? 'ar' : '';
+  if (lang) [].forEach.call(document.querySelectorAll('.label'), function (el) { el.lang = lang; });
+
   var word = document.querySelector('.word');
   if (!word) return;
 
-  // 1. Shrink very long words until they fit on one line.
+  // 2. Shrink very long words until they fit on one line.
   function fit() {
     word.style.fontSize = '';
     word.style.overflowWrap = 'normal';
     var size = parseFloat(getComputedStyle(word).fontSize);
-    while (word.scrollWidth > word.clientWidth && size > 24) {
-      word.style.fontSize = (size -= 2) + 'px';
+    while (word.scrollWidth > word.clientWidth && size > 14) {
+      word.style.fontSize = (size -= 1) + 'px';
     }
     word.style.overflowWrap = '';
   }
   fit();
   if (document.fonts) document.fonts.ready.then(fit);
 
-  // 2. Underline the word inside the sentence, unless you already marked it
+  // 3. Underline the word inside the sentence, unless you already marked it
   //    there yourself with bold or underline.
   var text = document.querySelector('.sentence');
   if (!text || text.querySelector('b, strong, u, mark')) return;
@@ -46,11 +58,21 @@
   var nodes = [], next;
   while ((next = walker.nextNode())) nodes.push(next);
 
-  // "beau, belle" counts as two words. Articles and brackets are left out.
-  var article = /^(?:(?:der|die|das|ein|eine|sich|the|an?|to|les?|la|une?|des|se)\s+|[ls]'(?=\S+$))/;
-  var words = tidy(word.textContent).replace(/[(][^)]*[)]/g, ' ').split(/[,;\/]/)
-    .map(function (w) { return w.trim().replace(article, ''); })
-    .filter(Boolean);
+  // "beau, belle" counts as two words. Articles, brackets and Arabic vowel marks are left out.
+  var article = new RegExp('^(?:(?:der|die|das|ein|eine|sich|the|an?|to|les?|la|une?|des|se' +
+    '|il|lo|gli|uno|una|el|los|las|unos|unas|het|een|zich|\u03bf|\u03b7|\u03c4\u03bf|\u03bf\u03b9|\u03c4\u03b1' +
+    '|\u03ad\u03bd\u03b1\u03c2|\u03bc[\u03b9\u03af]\u03b1|\u03ad\u03bd\u03b1)\\s+' +
+    '|(?:i|os?|as|uma?s?|uns|de|con|c\u00e1i)\\s+(?=\\S+$)|(?:[ls]|un)\'(?=\\S+$))');
+  var marks = /[\u064b-\u065f\u0670\u0640]/g;
+  function listed(el) {
+    return tidy(el.textContent).replace(/[(\uff08\u3010][^)\uff09\u3011]*[)\uff09\u3011]/g, ' ').replace(marks, '')
+      .split(/[,;\/\u3001\uff0c\uff1b\uff0f\u060c]/)
+      .map(function (w) { return w.trim().replace(article, ''); })
+      .filter(Boolean);
+  }
+  var words = listed(word);
+  // Of "ist gegangen" and "am besten", only the last word counts.
+  var forms = listed(document.querySelector('.known')).map(function (w) { return w.split(/\s+/).pop(); });
 
   function mark(node, start, length) {
     var range = document.createRange();
@@ -60,18 +82,44 @@
     return true;
   }
 
+  function find(pattern) {
+    var re = new RegExp(pattern, 'u');
+    return nodes.some(function (node) {
+      var m = re.exec(tidy(node.data));
+      return m && mark(node, m.index + m[1].length, m[2].length);
+    });
+  }
+
   // First choice: the word exactly as written (and "peut" before "peut-être").
   function exact(w) {
     var safe = w.replace(/[\\$.*+?^{}()|]|[[]|\x5d/g, '\\$&');
+    if (/[\u3040-\u30ff\u3400-\u9fff]/.test(w)) return find('()(' + safe + ')');     // written without spaces
+    if (/[\uac00-\ud7af]/.test(w)) return find('(^|[^\\p{L}])(' + safe + ')');        // particles follow the word
+    if (lang === 'ar') return arabic(w);
     return ['-', ''].some(function (hyphen) {
       var letter = '\\p{L}' + hyphen + ']';
-      var end = /'$/.test(w) ? '' : '(?![' + letter + ')';
-      var re = new RegExp('(^|[^' + letter + ')' + safe + end, 'u');
-      return nodes.some(function (node) {
-        var m = re.exec(tidy(node.data));
-        return m && mark(node, m.index + m[1].length, w.length);
-      });
+      return find('(^|[^' + letter + ')(' + safe + ')' + (/'$/.test(w) ? '' : '(?![' + letter + ')'));
     });
+  }
+
+  // Arabic writes "and", "the", "my" and the like as part of the word, and vowel marks only sometimes.
+  function arabic(w) {
+    var any = '[\u064b-\u065f\u0670\u0640]*';
+    var core = w.split('').map(function (c) {
+      return (/[\u0627\u0623\u0625\u0622]/.test(c) ? '[\u0627\u0623\u0625\u0622]'
+        : c === '\u0629' ? '[\u0629\u062a]' : c.replace(/[^\u0600-\u06ff]/, '\\s')) + any;
+    }).join('');
+    var before = '(?:[\u0648\u0641]' + any + ')?(?:[\u0628\u0643\u0644\u0633]' + any + ')?(?:\u0627?\u0644' + any + ')?(?:[\u064a\u062a\u0646\u0623]' + any + ')?';
+    var after = '(?:[\u0627\u0648\u064a]?[\u062a\u0646]|[\u0627\u064a]|\u0648\u0627)?' + any +
+      '(?:\u0647[\u0627\u0645\u0646]?|\u0643\u0645?|\u0646\u0627|\u0646?\u064a)?' + any;
+    return find('(^|[^\\p{L}\\p{M}])(' + before + core + after + ')(?![\\p{L}\\p{M}])');
+  }
+
+  // Japanese verbs and adjectives: what comes before the ending, as in tabe-ru and tabe-mashita.
+  function stem(w) {
+    var short = w.replace(/[\u3041-\u3096]$/, '');
+    if (short === w || !/[\u3400-\u9fff]/.test(short)) return false;
+    return find('()(' + short + ')(?=[\u3041-\u3096])') || stem(short);
   }
 
   // Second: short French words that lose their vowel, such as je and j'.
@@ -79,7 +127,7 @@
     return /^([cdjlmnst]e|la|si|.*que)$/.test(w) && exact(w.slice(0, -1) + "'");
   }
 
-  if (words.some(exact) || words.some(elided)) return;
+  if (words.some(exact) || words.some(elided) || forms.some(exact) || words.some(stem)) return;
 
   // Last: the closest form. Haus and Häuser, prendre and prends,
   // heureux and heureuse, machen and gemacht.
@@ -89,6 +137,11 @@
     return n;
   }
   function score(token, w) {
+    if (/ja|zh|ar/.test(lang)) return 0;
+    if (lang === 'ko') {                                 // chup-da and chuwo-yo, letter by letter
+      var root = w.replace(/\ub2e4$/, '').normalize('NFD'), same = shared(token.normalize('NFD'), root);
+      return root.length > 2 && same >= root.length - 1 ? same : 0;
+    }
     var t = plain(token), p = plain(w), extra = t.length - p.length;
     if (p.length < 3 || /\s/.test(p)) return 0;
     if (t.indexOf(p) === 0) {

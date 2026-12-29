@@ -8,7 +8,7 @@ from typing import Collection, Dict, FrozenSet, List, NamedTuple, Optional
 
 from anki.notes import Note
 
-from . import dictionary, forms, forvo, frequency, images, text, translate
+from . import dictionary, forms, forvo, frequency, images, languages, text, translate
 from .misses import Misses
 
 # What can be fetched. The target field of each is in the profile as "<name>_field".
@@ -37,6 +37,7 @@ class Source(NamedTuple):
     word: str
     # The word as dictionaries list it, without an article.
     headword: str
+    language: str
     image_query: str
     sentence: str
     # What the definition says about the word, if anything.
@@ -48,9 +49,11 @@ def read_source(values, profile: dict) -> Source:
     word = text.plain_text(values[profile["word_field"]])
     definition = values[profile["image_search_field"]] if profile.get("image_search_field") else ""
     meaning = text.first_meaning(definition)
+    language = _language(profile)
     return Source(
         word=word,
-        headword=text.headword(word, _language(profile)),
+        headword=text.headword(word, language),
+        language=language,
         image_query=meaning or word,
         sentence=text.sentence(values[profile["sentence_field"]]) if profile.get("sentence_field") else "",
         word_types=frozenset(text.word_types(definition)),
@@ -65,7 +68,11 @@ def _language(profile: dict) -> str:
 def can_look_up(target: str, source: Source) -> bool:
     if target == TRANSLATION:
         return bool(source.sentence)
+    if target == GENDER and not languages.get(source.language).has_gender:
+        return False
     if target == GENDER and source.word_types and "noun" not in source.word_types:
+        return False
+    if target == FORMS and not languages.get(source.language).has_forms:
         return False
     return bool(source.word)
 
@@ -169,13 +176,15 @@ def miss_key(target: str, profile: dict, cfg: dict, source: Source) -> Optional[
     """Names an online lookup, so that one without a result can be remembered."""
     if target == IMAGE:
         providers = "+".join(name for name in ("pexels", "pixabay") if cfg[f"{name}_api_key"])
-        return f"image:{providers}:{source.image_query}"
+        # A word is searched in its own language, a meaning in English.
+        language = "" if source.meaning else f"{source.language}:"
+        return f"image:{providers}:{language}{source.image_query}"
     if target in FROM_DICTIONARY:
         # The definition decides between entries, so another definition is another lookup.
         parts = [target, _language(profile), source.headword, *sorted(source.word_types), source.meaning]
         return ":".join(part for part in parts if part)
     if target == AUDIO:
-        return f"audio:{profile.get('audio_language') or ''}:{source.word}"
+        return f"audio:{profile.get('audio_language') or ''}:{source.headword}"
     return None
 
 
@@ -242,7 +251,8 @@ def fetch_for_note(
     if is_due(IMAGE) and postpone_images and cfg["pexels_api_key"] and images.pexels_wait() > 0:
         result.image_postponed = True
     elif is_due(IMAGE):
-        image = images.search_and_download(query, cfg["pexels_api_key"], cfg["pixabay_api_key"])
+        language = "" if source.meaning else source.language
+        image = images.search_and_download(query, cfg["pexels_api_key"], cfg["pixabay_api_key"], language)
         result.image_error = image.error
         result.image_refused_by = image.refused_by
         if image.data:
@@ -257,7 +267,7 @@ def fetch_for_note(
 
     from_dictionary = [target for target in FROM_DICTIONARY if is_due(target)]
     if from_dictionary:
-        reply = dictionary.look_up(source.headword, _language(profile))
+        reply = dictionary.look_up(source.headword, source.language)
         result.dictionary_refused = reply.refused
 
     if GENDER in from_dictionary:
@@ -280,13 +290,17 @@ def fetch_for_note(
                     result.gender_cleared = True
 
     if IPA in from_dictionary:
-        value, result.ipa_error = dictionary.ipa(reply, source.word_types, source.meaning)
-        if value:
-            note[profile["ipa_field"]] = _html(value)
+        value, error = dictionary.ipa(reply, source.word_types, source.meaning)
+        reading = dictionary.reading(reply, source.word_types, source.meaning)
+        if reading in source.word:
+            reading = ""
+        if value or reading:
+            note[profile["ipa_field"]] = _html(" ".join(part for part in (reading, value) if part))
             result.ipa_set = True
             misses.forget(keys[IPA])
         else:
             result.ipa_not_found = True
+            result.ipa_error = error
             if reply.answered:
                 misses.add(keys[IPA])
 
@@ -309,7 +323,7 @@ def fetch_for_note(
 
     if is_due(AUDIO):
         pronunciation = forvo.search_and_download(
-            source.word, profile.get("audio_language") or "", cfg["forvo_api_key"]
+            source.headword, profile.get("audio_language") or "", cfg["forvo_api_key"]
         )
         if pronunciation.audio:
             filename = forvo.save_to_media(col, source.word, pronunciation)
@@ -325,7 +339,7 @@ def fetch_for_note(
 
     if is_due(TRANSLATION):
         translation = translate.translate(
-            source.sentence, _language(profile), profile.get("translation_language") or "", cfg["deepl_api_key"]
+            source.sentence, source.language, profile.get("translation_language") or "", cfg["deepl_api_key"]
         )
         result.translation_error = translation.error
         result.translation_refused = translation.refused

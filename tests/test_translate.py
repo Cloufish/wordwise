@@ -54,10 +54,16 @@ def test_paid_keys_have_their_own_address(deepl):
     assert deepl.requests[0].full_url == "https://api.deepl.com/v2/translate"
 
 
-@pytest.mark.parametrize("target, expected", [("pl", "PL"), ("en-gb", "EN-GB"), ("pt", "PT-PT")])
+@pytest.mark.parametrize("target, expected", [("pl", "PL"), ("en-gb", "EN-GB"), ("pt", "PT-PT"), ("pt-br", "PT-BR"), ("zh", "ZH-HANS"), ("vi", "VI")])
 def test_target_language_codes(deepl, target, expected):
     run(target=target)
     assert json.loads(deepl.requests[0].data)["target_lang"] == expected
+
+
+@pytest.mark.parametrize("source, expected", [("ar", "AR"), ("el", "EL"), ("zh", "ZH"), ("pt-br", "PT")])
+def test_source_language_has_no_variants(deepl, source, expected):
+    run(source=source)
+    assert json.loads(deepl.requests[0].data)["source_lang"] == expected
 
 
 @pytest.mark.parametrize("key, target, missing", [("", "en", "API key"), ("k", "", "language")])

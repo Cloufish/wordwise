@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from . import net, storage
+from . import languages, net, storage
 
 API_BASE = "https://apifree.forvo.com"
 
@@ -89,7 +89,8 @@ def search_and_download(word: str, language_code: str, api_key: str) -> Pronunci
 def _search_and_download(word: str, language_code: str, api_key: str) -> Pronunciation:
     if not api_key:
         return Pronunciation(error="no Forvo API key configured")
-    language_code = (language_code or "").strip()
+    # Forvo doesn't tell regions apart by code: Brazilian Portuguese is "pt" as well.
+    language_code = languages.base((language_code or "").strip())
     if not language_code:
         return Pronunciation(error="no pronunciation language configured")
 
