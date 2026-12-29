@@ -271,6 +271,14 @@ class SettingsDialog(QDialog):
         self.auto_fill_checkbox = QCheckBox("Fill missing fields automatically once a day, while Anki is open")
         self.auto_fill_checkbox.setChecked(self.cfg["auto_fill"])
 
+        self.auto_sort_checkbox = QCheckBox("Then sort new cards by frequency, most common words first")
+        self.auto_sort_checkbox.setChecked(self.cfg["auto_sort"])
+        self.auto_sort_checkbox.setEnabled(self.cfg["auto_fill"])
+        self.auto_fill_checkbox.toggled.connect(self.auto_sort_checkbox.setEnabled)
+        auto_sort_row = QHBoxLayout()
+        auto_sort_row.addSpacing(20)
+        auto_sort_row.addWidget(self.auto_sort_checkbox)
+
         self.profile_list = QListWidget()
         self._reload_profile_list()
 
@@ -319,6 +327,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(self.deepl_api_key_edit)
         layout.addWidget(self.overwrite_checkbox)
         layout.addWidget(self.auto_fill_checkbox)
+        layout.addLayout(auto_sort_row)
         layout.addWidget(QLabel("Note Type profiles:"))
         layout.addWidget(self.profile_list)
         layout.addLayout(profile_btn_row)
@@ -362,6 +371,7 @@ class SettingsDialog(QDialog):
         self.cfg["deepl_api_key"] = self.deepl_api_key_edit.text().strip()
         self.cfg["overwrite_existing"] = self.overwrite_checkbox.isChecked()
         self.cfg["auto_fill"] = self.auto_fill_checkbox.isChecked()
+        self.cfg["auto_sort"] = self.auto_sort_checkbox.isChecked()
         config_schema.write_config(self.cfg)
         self.accept()
 

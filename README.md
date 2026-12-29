@@ -166,6 +166,9 @@ field except the word and the image is optional.
   background and saved at once at the end, and a message says how many notes were filled.
   See [Notes](#notes) for its limits.
 
+  Also turn on **Then sort new cards by frequency** to run the sorting described below after
+  each daily fill, without asking.
+
 - **Single note**: while editing a note, click the **WW** button in the editor toolbar.
 - **Multiple notes**: in the Browser, select the notes, then use
   **Notes ▸ Wordwise: Fetch All Fields**. A progress window shows
@@ -174,7 +177,7 @@ field except the word and the image is optional.
 - **Most common words first**: **Tools ▸ Wordwise: Sort New Cards by Frequency…** puts new
   cards in the order of their Frequency field, once you confirm. Cards without a number in
   that field go last, in their old order. Cards you have already studied don't change. Cards
-  you add later join the end, so run it again after adding some.
+  you add later join the end, so run it again after adding some, or let the daily fill do it.
 
   Anki's deck options also affect the order. If yours don't follow the sorted one, Wordwise says
   so. In the options of the deck you study, set **New card gather order** to *Ascending position*
@@ -202,6 +205,10 @@ Wordwise Settings to always re-fetch and replace instead.
   but not cards that are in a filtered deck at the time. Cards whose profiles use different
   frequency lists are sorted separately. The lowest number comes first, so replace word counts
   from before 0.4.0 before you sort. Wordwise tells you if a card's number differs from your list.
+- Before you turn on the sorting after the daily fill, run it once from the menu, because only
+  that tells you about unsuitable numbers and deck options in advance. The automatic one waits
+  while you review, since Anki would replace the card on the screen. It then runs when you leave
+  the review or close Anki.
 - Sorting doesn't touch review dates, because moving them works against Anki's spacing. To work
   through a backlog of reviews by frequency, use a filtered deck, for example with the search
   `is:due Frequency:_` for words with a one-digit rank, then `Frequency:__`, and so on.

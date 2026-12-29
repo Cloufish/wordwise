@@ -280,3 +280,18 @@ def test_anki_shows_the_cards_in_this_order(col, profile):
         col.get_card(queued.card.id).note()["Word"] for queued in col.sched.get_queued_cards(fetch_limit=100).cards
     ]
     assert shown == words[::-1][:20]  # Anki's default is 20 new cards a day.
+
+
+def test_cards_studied_or_deleted_after_planning_are_left_alone(col, profile):
+    studied, deleted = add(col, "studied", "900"), add(col, "deleted", "800")
+    add(col, "rare", "700")
+    add(col, "common", "3")
+    planned = plan(col, profile)
+    card = studied.cards()[0]
+    card.type = card.queue = 2
+    card.due, card.ivl = 77, 10
+    col.update_card(card)
+    col.remove_notes([deleted.id])
+    card_order.apply(col, planned)
+    assert studied.cards()[0].due == 77
+    assert queue(col) == ["common", "rare"]

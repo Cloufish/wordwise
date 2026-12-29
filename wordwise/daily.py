@@ -15,7 +15,7 @@ from anki.collection import OpChanges
 from anki.errors import NotFoundError
 from anki.notes import Note
 
-from . import bulk, net, profiles, scan, storage
+from . import bulk, card_order, net, profiles, scan, storage
 from .fetcher import TARGETS
 from .misses import Misses
 from .text import is_blank
@@ -143,3 +143,14 @@ def message(count: int, outcome: Outcome, problems: List[str]) -> str:
     if problems:
         lines.append("Fix in Tools ▸ Wordwise Settings…: " + "; ".join(problems))
     return "\n".join(lines)
+
+
+def sorted_message(plan: card_order.Plan) -> str:
+    text = "Wordwise sorted your new cards by frequency."
+    if plan.example:
+        word, number, rank = plan.example
+        text += (
+            f'\nCards with another number than your frequency list: {plan.differing}, e.g. "{word}" has {number} '
+            f"instead of {rank}. Tools ▸ Wordwise: Sort New Cards by Frequency… explains how to replace them."
+        )
+    return text

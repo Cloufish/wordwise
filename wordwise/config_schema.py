@@ -62,6 +62,8 @@ class Config(TypedDict):
     overwrite_existing: bool
     # When True, blank fields are filled once a day without asking.
     auto_fill: bool
+    # When True, new cards are sorted by frequency after each of those daily fills.
+    auto_sort: bool
 
 
 def get_config() -> Config:
@@ -75,6 +77,7 @@ def get_config() -> Config:
     cfg.setdefault("profiles", [])
     cfg.setdefault("overwrite_existing", False)
     cfg.setdefault("auto_fill", False)
+    cfg.setdefault("auto_sort", False)
     for profile in cfg["profiles"]:
         profile.setdefault("name", "")
         profile.setdefault("deck_id", None)
