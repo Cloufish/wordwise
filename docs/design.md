@@ -75,4 +75,6 @@ versions to keep its name. The license has to stay next to them.
 
 - Look at both themes, and at Arabic, Japanese and Greek. They show problems first.
 - Try the oldest supported Anki as well. Version 2.1.50 exists with Qt 5 and Qt 6.
-- If a window changes, take new pictures for `docs/images`, in the light and the dark theme.
+- If a window changes, take new pictures of it for `docs/images`. Each one is there twice, as
+  `…-light.png` and `…-dark.png`, at twice the size of the window.
+- To mark a button in a picture, use an orange outline (`#e8590c`), because no cover has that color.
