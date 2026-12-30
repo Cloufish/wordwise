@@ -20,7 +20,7 @@ could be filled in, the message at the bottom says why. These are the usual reas
 | Any | No profile covers the note type and deck, or the field is set to "(none)" in the profile. The word field is empty |
 | Any but frequency and translation | A search in the last 30 days found nothing. The button in the editor searches again |
 | Frequency | The word isn't in your list, or not in this form. The list was moved. See [Which lists work](fields.md#which-lists-work) |
-| Image | No key, Pexels' hourly limit is reached, or the first meaning is too long or unusual to have a photo. Arabic needs a definition |
+| Image | No key, the hourly limit is reached, or the first meaning is too long or unusual to have a photo. Arabic needs a definition |
 | Gender | The word isn't a noun, or the definition names another word type. English, Chinese, Japanese, Korean and Vietnamese have no gender |
 | IPA | Wiktionary has none for this word |
 | Irregular forms | The word is regular, one of the three fields already has content, or the language isn't [supported](fields.md#irregular-forms) |
@@ -68,7 +68,7 @@ These appear at the end of a fill, or after a click on the button in the editor.
 | --- | --- |
 | network error reaching … | No internet connection, or the site is down. Try again later. If it's always the same site, check your firewall |
 | Pexels search HTTP 401 or 403 | Pexels doesn't accept the key. Check it under **Service keys** |
-| limit of 180 searches an hour reached | [Wordwise's limit](services.md#limits) for Pexels. Try again after the time it names |
+| limit of 180 searches an hour reached | [Wordwise's limit](services.md#limits) for Pexels and for Pixabay. Try again after the time it names |
 | Pixabay search HTTP 400: Invalid or missing API key | Pixabay doesn't accept the key. Check it under **Service keys** |
 | … returned no results for this word | There is no photo for this search. A shorter or more common first meaning can help |
 | freedictionaryapi.com or Wiktionary HTTP 429 | Too many requests. Run **Fill Missing Fields…** again in an hour |

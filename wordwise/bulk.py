@@ -27,7 +27,9 @@ class BulkSummary:
     skipped_missing_fields: int = 0
     last_missing_field: str = ""
     last_image_error: str = ""
-    # Images not fetched because the run was cancelled while waiting for Pexels.
+    # The site that is asked for every image, and so sets the limit.
+    image_site: str = ""
+    # Images not fetched because the run was cancelled while waiting for that site's limit.
     images_left: int = 0
     images_stopped: bool = False
     updated_gender: int = 0
@@ -81,7 +83,7 @@ class Run:
     """Fetches for one note at a time, passes it to `save` if it changed, and keeps the summary."""
 
     def __init__(self, col, cfg: dict, overwrite: bool, misses: Misses, save: Callable[[Note], object]):
-        self.summary = BulkSummary()
+        self.summary = BulkSummary(image_site=images.first_site(cfg).capitalize())
         self._col = col
         self._cfg = cfg
         self._overwrite = overwrite
@@ -90,6 +92,7 @@ class Run:
         self._touched = set()
         # (profile, target) that Forvo or DeepL refused (e.g. limit reached): stop asking.
         self._refused = set()
+        self._image_refused = False
 
     def fetch(self, note: Note, profile: dict, targets: Collection[str], postpone_images: bool = False) -> fetcher.FetchResult:
         stopped = {IMAGE} if self.summary.images_stopped else set()
@@ -125,13 +128,15 @@ class Run:
 
         summary.updated_image += result.image_set
         summary.not_found_image += result.image_not_found
-        if result.image_not_found or result.image_refused_by:
+        if result.image_refused_by or (result.image_not_found and not self._image_refused):
             summary.last_image_error = result.image_error or summary.last_image_error
-        if "pexels" in result.image_refused_by:
-            # Pixabay is no substitute for a whole run: it doesn't want mass queries.
-            summary.images_stopped = True
-        elif "pixabay" in result.image_refused_by:
-            self._cfg = {**self._cfg, "pixabay_api_key": ""}
+        if result.image_refused_by:
+            self._image_refused = True
+            if images.first_site(self._cfg) in result.image_refused_by:
+                # Pixabay is no substitute for a whole run: it doesn't want mass queries.
+                summary.images_stopped = True
+            else:
+                self._cfg = {**self._cfg, "pixabay_api_key": ""}
 
         summary.updated_gender += result.gender_set
         summary.not_found_gender += result.gender_not_found
@@ -169,8 +174,8 @@ def run(
     update_progress: Callable[[str, int, int], None],
     want_cancel: Callable[[], bool],
 ) -> BulkSummary:
-    """Fetch for each note. Images that have to wait for Pexels' hourly limit come
-    last, so that they don't hold up everything else."""
+    """Fetch for each note. Images that have to wait for the hourly limit come last, so
+    that they don't hold up everything else."""
     run = Run(col, cfg, overwrite, misses, UndoStep(col).save)
     summary = run.summary
     finder = profiles.ProfileFinder(col, cfg["profiles"])
@@ -196,14 +201,14 @@ def run(
         if run.fetch(note, profile, TARGETS, postpone_images=True).image_postponed:
             postponed.append((note_id, profile))
 
-    def wait_for_pexels() -> bool:
+    def wait_for_limit() -> bool:
         """Returns False if cancelled."""
         while not want_cancel():
-            seconds = images.pexels_wait()
+            seconds = images.wait(cfg)
             if seconds <= 0:
                 return True
             update_progress(
-                f"Wordwise: waiting for Pexels' hourly limit, about {format_duration(seconds)}\n"
+                f"Wordwise: waiting for the hourly limit of {summary.image_site}, about {format_duration(seconds)}\n"
                 f"{summary.images_left} images left, everything else is done. You can cancel and continue later.",
                 len(postponed) - summary.images_left,
                 len(postponed),
@@ -213,7 +218,7 @@ def run(
 
     summary.images_left = len(postponed)
     for i, (note_id, profile) in enumerate(postponed, start=1):
-        if summary.cancelled or summary.images_stopped or not wait_for_pexels():
+        if summary.cancelled or summary.images_stopped or not wait_for_limit():
             break
         note = col.get_note(note_id)
         update_progress(label(f"image {i}/{len(postponed)}", note, profile), i, len(postponed))

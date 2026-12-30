@@ -84,6 +84,12 @@ def _note(html: str = "") -> QLabel:
     return note
 
 
+def _warning(html: str = "") -> QLabel:
+    warning = _note(html)
+    warning.setStyleSheet(f"color: {'#ff8585' if theme_manager.night_mode else '#b3261e'}")
+    return warning
+
+
 def _group(title: str, *rows) -> QGroupBox:
     """Rows are (label, content), or just a widget for the whole width."""
     form = QFormLayout()
@@ -156,8 +162,7 @@ class ProfileEditDialog(QDialog):
         self.browse_btn.clicked.connect(self._browse)
 
         self.remark_label = _note()
-        self.problem_label = _note()
-        self.problem_label.setStyleSheet(f"color: {'#eda5b6' if theme_manager.night_mode else '#9c3d54'}")
+        self.problem_label = _warning()
         self.card = ExampleCard()
         self.card.clicked.connect(lambda key: self.field_combos[key].setFocus())
 
@@ -454,9 +459,18 @@ class SettingsDialog(QDialog):
         self.auto_sort_checkbox.setChecked(self.cfg["auto_sort"])
         self.auto_sort_checkbox.setEnabled(self.cfg["auto_fill"])
         self.auto_fill_checkbox.toggled.connect(self.auto_sort_checkbox.setEnabled)
-        auto_sort_row = QHBoxLayout()
-        auto_sort_row.addSpacing(20)
-        auto_sort_row.addWidget(self.auto_sort_checkbox)
+        # When a card was changed on two devices, Anki keeps the later change as a whole.
+        self.auto_sort_warning = _warning(
+            "Do you also study on another device? Then always sync it before you open Anki here. "
+            "Otherwise, new cards you studied there can become new again."
+        )
+        for checkbox in (self.auto_fill_checkbox, self.auto_sort_checkbox):
+            checkbox.toggled.connect(self._show_sort_warning)
+        self._show_sort_warning()
+        auto_sort_rows = QVBoxLayout()
+        auto_sort_rows.setContentsMargins(20, 0, 0, 0)
+        auto_sort_rows.addWidget(self.auto_sort_checkbox)
+        auto_sort_rows.addWidget(self.auto_sort_warning)
 
         layout = QVBoxLayout()
         layout.addWidget(self.profile_list, 1)
@@ -464,7 +478,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(self.missing_label)
         layout.addSpacing(8)
         layout.addWidget(self.auto_fill_checkbox)
-        layout.addLayout(auto_sort_row)
+        layout.addLayout(auto_sort_rows)
         layout.addWidget(self.overwrite_checkbox)
         tab = QWidget()
         tab.setLayout(layout)
@@ -483,9 +497,9 @@ class SettingsDialog(QDialog):
                 (labels["Pexels"], self.key_edits["pexels_api_key"]),
                 (labels["Pixabay"], self.key_edits["pixabay_api_key"]),
                 _note(
-                    "One key is enough. Pixabay is asked when Pexels finds nothing.<br>"
-                    'Get a free key from <a href="https://www.pexels.com/api/">Pexels</a> or '
-                    '<a href="https://pixabay.com/api/docs/">Pixabay</a>.<br>'
+                    '<a href="https://pixabay.com/api/docs/">Get a free key from Pixabay</a>. One key is enough.<br>'
+                    '<a href="https://www.pexels.com/api/">Pexels</a> has paused new keys (December 2026). '
+                    "If you have one, Pexels is asked first.<br>"
                     '<a href="https://www.pexels.com/">Photos provided by Pexels</a>, '
                     '<a href="https://pixabay.com/">images from Pixabay</a>.'
                 ),
@@ -534,6 +548,10 @@ class SettingsDialog(QDialog):
     def _on_row_changed(self, row: int) -> None:
         self.edit_btn.setEnabled(row >= 0)
         self.remove_btn.setEnabled(row >= 0)
+
+    def _show_sort_warning(self, *_) -> None:
+        sorts = self.auto_fill_checkbox.isChecked() and self.auto_sort_checkbox.isChecked()
+        self.auto_sort_warning.setVisible(sorts)
 
     def _missing_keys(self) -> Dict[str, List[str]]:
         entered = {name: edit.key() for name, edit in self.key_edits.items()}

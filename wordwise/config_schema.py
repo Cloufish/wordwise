@@ -51,7 +51,7 @@ class Profile(TypedDict):
 
 
 class Config(TypedDict):
-    # Primary image source. Pixabay is used as a fallback when Pexels finds
+    # Image sources; one key is enough. Pixabay is asked when Pexels finds
     # nothing (missing key, no results, or a request error).
     pexels_api_key: str
     pixabay_api_key: str

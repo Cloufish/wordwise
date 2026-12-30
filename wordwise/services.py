@@ -18,7 +18,8 @@ class _Service(NamedTuple):
 
 
 _SERVICES = {
-    "pexels": _Service("Pexels", "images", "image_field", ("pexels_api_key", "pixabay_api_key")),
+    # Pexels has paused new keys, so people without a key are sent to Pixabay.
+    "pixabay": _Service("Pixabay", "images", "image_field", ("pixabay_api_key", "pexels_api_key")),
     "forvo": _Service("Forvo", "pronunciations", "audio_field", ("forvo_api_key",)),
     "deepl": _Service("DeepL", "translations", "translation_field", ("deepl_api_key",)),
 }

@@ -5,10 +5,17 @@ FIELDS = (
     "Word", "Frequency", "Image", "Gender", "Audio", "Definition",
     "IPA", "Forms 1", "Forms 2", "Forms 3", "Sentence", "Translation",
 )  # fmt: skip
+# What Pixabay answered to a made-up key in December 2026.
+WRONG_PIXABAY_KEY = (400, "[ERROR 400] Invalid or missing API key (https://pixabay.com/api/docs/).")
 CFG = {"pexels_api_key": "key", "pixabay_api_key": "", "forvo_api_key": "", "deepl_api_key": ""}
 
 # Shortened copies of what freedictionaryapi.com returned in December 2026.
 REPLIES = json.loads((Path(__file__).parent / "dictionary_replies.json").read_text(encoding="utf-8"))
+
+
+def most_in_an_hour(searches):
+    times = [t for t, _ in searches]
+    return max(sum(start <= t < start + 3600 for t in times) for start in times)
 
 
 def make_note(col, **values):

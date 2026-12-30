@@ -60,12 +60,12 @@ def _show_summary(parent, summary: bulk.BulkSummary, overwrite: bool, total: int
         text += f"\n\nLast image error seen: {summary.last_image_error}"
     if summary.images_stopped:
         text += (
-            "\nThe remaining images were skipped, to keep your Pexels key safe. Check the key, or wait an hour, "
-            "then run Tools ▸ Wordwise: Fill Missing Fields… to continue."
+            f"\nThe remaining images were skipped, to keep your {summary.image_site} key safe. "
+            "Check the key, or wait an hour, then run Tools ▸ Wordwise: Fill Missing Fields… to continue."
         )
     elif summary.images_left:
         text += (
-            f"\n\nImages left because of Pexels' hourly limit: {summary.images_left}. "
+            f"\n\nImages left because of the hourly limit of {summary.image_site}: {summary.images_left}. "
             "Run Tools ▸ Wordwise: Fill Missing Fields… later to continue."
         )
     if summary.last_dictionary_error:
@@ -152,12 +152,12 @@ def _on_scan_done(found: scan.ScanResult, cfg, misses: Misses) -> None:
 
     counts = "\n".join(f"{name}: {count}" for name, count in found.blank_counts.items())
     text = f"Notes with missing fields: {len(found.note_ids)}\n\n{counts}"
-    wait = images.pexels_wait(found.image_lookups) if found.image_lookups and cfg["pexels_api_key"] else 0
+    wait = images.wait(cfg, found.image_lookups) if found.image_lookups else 0
     if wait > 0:
         text += (
-            f"\n\nPexels limits searches to about {images.PEXELS_HOURLY_LIMIT} an hour, so the last images take "
-            f"about {bulk.format_duration(wait)}. Everything else is filled first, and you can cancel partway; "
-            "notes already filled are kept."
+            f"\n\nWordwise sends {images.first_site(cfg).capitalize()} at most {images.HOURLY_LIMIT} searches an hour, "
+            f"so the last images take about {bulk.format_duration(wait)}. Everything else is filled first, "
+            "and you can cancel partway; notes already filled are kept."
         )
     if found.audio_lookups:
         text += (

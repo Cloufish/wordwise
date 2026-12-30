@@ -61,14 +61,15 @@ If a limit is reached during a fill, the other fields are still filled. Run **Fi
 | Service | Its limit | What Wordwise does |
 | --- | --- | --- |
 | Pexels | 200 searches an hour, 20,000 a month | Stops at 180 an hour and sends at most one a second |
-| Pixabay | 100 searches a minute, no mass downloads | Sends at most one a second |
+| Pixabay | 100 searches a minute, no mass downloads | Stops at 180 an hour and sends at most one a second |
 | Forvo | 500 requests a day on the Non-Profit plan | Stops at 300 a day, about 150 words |
 | DeepL | 500,000 characters a month on the free plan | Shows the number of characters before a fill |
 | freedictionaryapi.com | 1,000 requests an hour | Stops when the site says that there were too many |
 
-- **Pexels:** A fill with more images does everything else first, then waits for the next hour. You can cancel the wait. If Pexels refuses
-  a request, Wordwise fetches no more images in that run, so that your key doesn't get blocked. The button in the editor doesn't wait. It
-  asks Pixabay instead, if you have a key.
+- **Images:** The limit of the site that is asked first counts: Pexels if you have a key for it, or else Pixabay. A fill with more
+  images does everything else first, then waits for the next hour. You can cancel the wait. If that site refuses a request, for example
+  because the key is wrong, Wordwise fetches no more images in that run, so that your key doesn't get blocked.
+- **The button in the editor** doesn't wait. If Pexels' limit is reached, it asks Pixabay instead, if you have a key.
 - **Pixabay** asks not to send many automated searches. If you only have a Pixabay key and thousands of cards without images, don't fill
   them all at once. Select a part of them in the Browser and use **Fetch All Fields**.
 - **Forvo:** Finding a recording and downloading it are one request each. The count starts again at 22:00 UTC and is kept separately on each

@@ -1,11 +1,12 @@
 import urllib.error
 
 import pytest
-from helpers import CFG, REPLIES, make_note
+from helpers import CFG, REPLIES, WRONG_PIXABAY_KEY, make_note, most_in_an_hour
 
 from wordwise import bulk, dictionary, forvo, misses, translate
 
 KEYS = {**CFG, "pixabay_api_key": "key"}
+ONLY_PIXABAY = {**KEYS, "pexels_api_key": ""}
 
 
 @pytest.fixture(autouse=True)
@@ -71,8 +72,18 @@ def test_large_run_gets_every_image_without_exceeding_the_limit(col, notes, run,
     summary = run(ids)
     assert filled(col, ids, "Image") == summary.updated_image == 400
     assert (summary.notes_touched, summary.images_left) == (400, 0)
-    assert sites.most_pexels_searches_in_an_hour() <= 180
+    assert most_in_an_hour(sites.pexels_searches) <= 180
     assert sites.pixabay_searches == []
+
+
+def test_large_run_with_only_a_pixabay_key_also_waits_for_the_limit(col, notes, run, sites):
+    ids = notes(400)
+    labels = []
+    summary = run(ids, cfg=ONLY_PIXABAY, progress=lambda label, *args: labels.append(label))
+    assert filled(col, ids, "Image") == summary.updated_image == 400
+    assert most_in_an_hour(sites.pixabay_searches) <= 180
+    waiting = [label for label in labels if "waiting" in label]
+    assert waiting and all("Pixabay" in label and "Pexels" not in label for label in waiting)
 
 
 def test_everything_else_is_filled_before_waiting_for_images(col, notes, run, sites):
@@ -101,6 +112,7 @@ def test_images_stop_when_pexels_refuses(col, notes, run, sites):
     ids = notes(10)
     summary = run(ids)
     assert summary.images_stopped and "429" in summary.last_image_error
+    assert summary.image_site == "Pexels"
     assert len(sites.pexels_searches) == 1 and len(sites.pixabay_searches) == 1
     assert filled(col, ids, "Frequency") == 10
 
@@ -110,6 +122,25 @@ def test_pexels_goes_on_when_pixabay_refuses(notes, run, sites):
     summary = run(notes(1, Word="a") + notes(1, Word="b") + notes(1, Word="c"))
     assert not summary.images_stopped
     assert len(sites.pexels_searches) == 3 and len(sites.pixabay_searches) == 1
+
+
+def test_error_of_a_refused_pixabay_key_is_kept(notes, run, sites):
+    sites.pexels, sites.pixabay = {"photos": []}, WRONG_PIXABAY_KEY
+    summary = run(notes(1, Word="a") + notes(1, Word="b"))
+    assert len(sites.pixabay_searches) == 1
+    assert "Invalid or missing API key" in summary.last_image_error
+
+
+@pytest.mark.parametrize("reply", [WRONG_PIXABAY_KEY, 429])
+def test_images_stop_when_pixabay_refuses_and_is_the_only_site(col, notes, run, sites, reply):
+    sites.pixabay = reply
+    ids = notes(10)
+    summary = run(ids, cfg=ONLY_PIXABAY)
+    assert summary.images_stopped and summary.image_site == "Pixabay"
+    assert str(reply if reply == 429 else 400) in summary.last_image_error
+    assert "Pexels" not in summary.last_image_error
+    assert len(sites.pixabay_searches) == 1
+    assert filled(col, ids, "Frequency") == 10
 
 
 def test_forvo_is_not_asked_again_after_refusing(notes, run, monkeypatch):

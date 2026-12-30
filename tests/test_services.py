@@ -12,11 +12,12 @@ def missing(profiles, **keys):
 
 def test_names_the_profiles_that_wait_for_a_key():
     spanish = {**GERMAN, "name": "", "gender_language": "es", "audio_field": "Audio"}
-    assert missing([GERMAN, spanish]) == {"pexels": ["German", "Spanish"], "forvo": ["Spanish"]}
+    assert missing([GERMAN, spanish]) == {"pixabay": ["German", "Spanish"], "forvo": ["Spanish"]}
 
 
-def test_pixabay_alone_is_enough_for_images():
+def test_one_of_the_two_keys_is_enough_for_images():
     assert missing([GERMAN], pixabay_api_key="k") == {}
+    assert missing([GERMAN], pexels_api_key="k") == {}
 
 
 def test_nothing_is_missing_without_profiles_or_with_keys():
@@ -26,8 +27,9 @@ def test_nothing_is_missing_without_profiles_or_with_keys():
 
 def test_sentence_about_missing_keys():
     assert services.describe_missing({}) == ""
-    assert services.describe_missing({"pexels": ["German"]}) == "Images stay blank until you add a Pexels key."
+    # Pexels has paused new keys.
+    assert services.describe_missing({"pixabay": ["German"]}) == "Images stay blank until you add a Pixabay key."
     assert (
-        services.describe_missing({"pexels": ["German"], "forvo": ["German"], "deepl": ["German"]})
-        == "Images, pronunciations and translations stay blank until you add keys for Pexels, Forvo and DeepL."
+        services.describe_missing({"pixabay": ["German"], "forvo": ["German"], "deepl": ["German"]})
+        == "Images, pronunciations and translations stay blank until you add keys for Pixabay, Forvo and DeepL."
     )

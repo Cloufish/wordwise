@@ -146,7 +146,7 @@ If your deck options show new cards in another order, Wordwise tells you
 | [freedictionaryapi.com](https://freedictionaryapi.com/) | Gender, IPA, irregular forms | The word | 1,000 requests an hour, set by the site |
 | [Wiktionary](https://en.wiktionary.org/) | Chinese and Japanese: the main spelling and the kana | The word | None published; 1 or 2 pages a word |
 | [Pexels](https://www.pexels.com/api/) | Images | The first meaning in the definition, or else the word | Wordwise stops at 180 searches an hour |
-| [Pixabay](https://pixabay.com/api/docs/) (optional) | Images that Pexels doesn't have | The same | 100 searches a minute, set by the site |
+| [Pixabay](https://pixabay.com/api/docs/) | Images that Pexels doesn't have, or all images without a Pexels key | The same | Wordwise stops at 180 searches an hour |
 | [DeepL](https://www.deepl.com/en/pro-api) | Translation | Your example sentence | 500,000 characters a month on the free plan |
 | [Forvo](https://api.forvo.com/plans-and-pricing/) | Pronunciation | The word | Wordwise stops at 300 requests a day, about 150 words |
 
