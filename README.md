@@ -34,7 +34,7 @@ repository.
 | **Translation** | Your example sentence in English, or another language | DeepL | Free |
 
 All of these are optional, except that your note type needs a field for the image. Without a key,
-that field just stays empty.
+that field just stays empty, and the settings tell you so.
 
 Wordwise can also [put your new cards in order](#learn-the-most-common-words-first), so that you
 learn the most common words first.
@@ -56,6 +56,10 @@ definition for the image search. The rest depends on the language:
 For other languages, enter their code. They get everything except irregular forms, as far as the
 sources cover them.
 
+<img alt="Example cards for Spanish “la luz” in red, Japanese “食べる” in gold, Dutch “het schip” in green and Arabic “كِتَاب” in blue, each with its reading, meaning, translated sentence and irregular forms" src="docs/images/examples.png" width="100%">
+
+The settings show an example card like these for each language in the table.
+
 ## Get started
 
 You need Anki 2.1.50 or newer on a computer.
@@ -71,9 +75,15 @@ You need Anki 2.1.50 or newer on a computer.
 4. **Tell Wordwise about your cards.** In **Tools ▸ Wordwise Settings…**, paste the key under
    **Service keys**. Then, under **Profiles**, click **Add…** and pick your note type. Fields with
    common names are already matched. Check them, and set the ones you don't want to "(none)". Then
-   choose the **Language of the words**. The example card shows what Wordwise will fill in.
+   choose the **Language of the words**.
 
-   <img alt="The profile window: on the left the fields to read and to fill, on the right an example card for “der Leuchtturm” with these fields filled in" src="docs/images/profile.png" width="760">
+   The example card shows what Wordwise will fill in, and changes as you choose. Point at a field to
+   see its place on the card, or click a part of the card to go to its field.
+
+   <picture>
+     <source media="(prefers-color-scheme: dark)" srcset="docs/images/profile-dark.png">
+     <img alt="The profile window: on the left the fields to read and to fill, on the right an example card for “der Leuchtturm” with these fields filled in" src="docs/images/profile-light.png" width="760">
+   </picture>
 
 5. **Fill your cards.** Run **Tools ▸ Wordwise: Fill Missing Fields…**. It tells you what it found
    and asks before it changes anything.
@@ -94,6 +104,19 @@ their own keys, from [DeepL](https://www.deepl.com/en/pro-api) and
 Wordwise only fills blank fields, unless you turn on **Overwrite existing field content when
 fetching**. Even then, the last two ways never replace anything. **Edit ▸ Undo** reverts a whole
 fill at once.
+
+## Use a profile for each language
+
+If you learn several languages, add a profile for each and choose its deck. It also covers the deck's
+sub-decks.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
+  <img alt="The settings, with a German, a Spanish and a Japanese profile. Each has a small book cover and a line about what it fills." src="docs/images/settings-light.png" width="560">
+</picture>
+
+The settings list what each profile fills. If a key is missing, they say which fields stay blank
+until you add it.
 
 ## Learn the most common words first
 
@@ -158,9 +181,6 @@ The word may not be in your list or in the dictionary, or a search in the last 3
 nothing. Words that aren't nouns get no gender, and regular words get no irregular forms. To
 search again now, open the note and click the Wordwise button.
 
-**Can I use different settings for each language?**
-Yes. Add a profile for each deck. It also covers the deck's sub-decks.
-
 **My frequencies look wrong.**
 Versions before 0.4.0 saved how often a word occurs instead of its rank. Here is
 [how to replace the old numbers](docs/guide.md#replace-frequencies-from-before-version-040).
@@ -175,6 +195,9 @@ pip install -r requirements-dev.txt
 ruff check .
 pytest
 ```
+
+The [design notes](docs/design.md) explain the colors, typefaces and rules behind the settings and the
+note type.
 
 To try your changes, copy or symlink the `wordwise/` folder into Anki's `addons21` folder
 (**Tools ▸ Add-ons ▸ View Files**) and restart Anki.
