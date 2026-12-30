@@ -21,11 +21,13 @@ vocabulary cards. It looks up each word and fills in the fields you choose, in t
 you already have. The card above uses the [note type](#the-cards-in-the-pictures) from this
 repository.
 
+The **[documentation](docs/README.md)** describes every feature and setting, with pictures.
+
 ## What it fills in
 
 | Field | Example | Source | API key |
 | --- | --- | --- | --- |
-| **Frequency** | `301`, for the 301st most common word | A word list on your computer | None |
+| **Frequency** | `255`, for the 255th most common word | A word list on your computer | None |
 | **Image** | A photo of what the word means | Pexels, then Pixabay | Free |
 | **Gender** | `neuter` | Wiktionary | None |
 | **IPA** | `[haʊ̯s]` | Wiktionary | None |
@@ -56,7 +58,9 @@ definition for the image search. The rest depends on the language:
 For other languages, enter their code. They get everything except irregular forms, as far as the
 sources cover them.
 
-<img alt="Example cards for Spanish “la luz” in red, Japanese “食べる” in gold, Dutch “het schip” in green and Arabic “كِتَاب” in blue, each with its reading, meaning, translated sentence and irregular forms" src="docs/images/examples.png" width="100%">
+<p>
+  <img alt="Example cards for Spanish “la luz” in red, Japanese “食べる” in gold, Dutch “het schip” in green and Arabic “كِتَاب” in blue, each with its reading, meaning, translated sentence and irregular forms" src="docs/images/examples.png" width="100%">
+</p>
 
 The settings show an example card like these for each language in the table.
 
@@ -67,11 +71,11 @@ You need Anki 2.1.50 or newer on a computer.
 1. **Install the add-on.** Download `wordwise.ankiaddon` from the
    [latest release](https://github.com/Cloufish/wordwise/releases/latest). In Anki, open
    **Tools ▸ Add-ons ▸ Install from file…**, choose the file, then restart Anki.
-2. **Get a word list** for the Frequency field. Open your language's folder in
-   [FrequencyWords](https://github.com/hermitdave/FrequencyWords/tree/master/content/2018) and
-   download the file that ends in `_50k.txt`, such as `de_50k.txt` for German. For Japanese, Korean
-   and Vietnamese, [another list is better](docs/guide.md#lists-for-japanese-korean-and-vietnamese).
-3. **Get a key for images.** Sign up for a free [Pexels API key](https://www.pexels.com/api/).
+2. **Get a word list** for the Frequency field. There is [one for each language](docs/languages.md#word-lists),
+   such as `de_50k.txt` for German.
+3. **Get a key for images.** Sign up at [Pixabay](https://pixabay.com/) for free. Your key is in the first
+   row under **Parameters** in its [API documentation](https://pixabay.com/api/docs/). Pexels works too, but
+   has [paused new keys](docs/services.md#pexels).
 4. **Tell Wordwise about your cards.** In **Tools ▸ Wordwise Settings…**, paste the key under
    **Service keys**. Then, under **Profiles**, click **Add…** and pick your note type. Fields with
    common names are already matched. Check them, and set the ones you don't want to "(none)". Then
@@ -80,17 +84,20 @@ You need Anki 2.1.50 or newer on a computer.
    The example card shows what Wordwise will fill in, and changes as you choose. Point at a field to
    see its place on the card, or click a part of the card to go to its field.
 
-   <picture>
-     <source media="(prefers-color-scheme: dark)" srcset="docs/images/profile-dark.png">
-     <img alt="The profile window: on the left the fields to read and to fill, on the right an example card for “der Leuchtturm” with these fields filled in" src="docs/images/profile-light.png" width="760">
-   </picture>
+   <p>
+     <picture>
+       <source media="(prefers-color-scheme: dark)" srcset="docs/images/profile-dark.png">
+       <img alt="The profile window: on the left the fields to read and to fill, on the right an example card for “der Leuchtturm” with these fields filled in" src="docs/images/profile-light.png" width="760">
+     </picture>
+   </p>
 
 5. **Fill your cards.** Run **Tools ▸ Wordwise: Fill Missing Fields…**. It tells you what it found
    and asks before it changes anything.
 
 You can skip steps 2 and 3 if you don't want frequencies or images. Translations and recordings need
-their own keys, from [DeepL](https://www.deepl.com/en/pro-api) and
-[Forvo](https://api.forvo.com/plans-and-pricing/).
+their own keys, from [DeepL](docs/services.md#deepl) and [Forvo](docs/services.md#forvo).
+
+[Install and set up](docs/setup.md) shows these steps in more detail, and how to update or remove Wordwise.
 
 ## Fill in cards
 
@@ -103,17 +110,19 @@ their own keys, from [DeepL](https://www.deepl.com/en/pro-api) and
 
 Wordwise only fills blank fields, unless you turn on **Overwrite existing field content when
 fetching**. Even then, the last two ways never replace anything. **Edit ▸ Undo** reverts a whole
-fill at once.
+fill at once. More about each way: [Fill your cards](docs/filling.md).
 
 ## Use a profile for each language
 
 If you learn several languages, add a profile for each and choose its deck. It also covers the deck's
 sub-decks.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
-  <img alt="The settings, with a German, a Spanish and a Japanese profile. Each has a small book cover and a line about what it fills." src="docs/images/settings-light.png" width="560">
-</picture>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
+    <img alt="The settings, with a German, a Spanish and a Japanese profile. Each has a small book cover and a line about what it fills." src="docs/images/settings-light.png" width="560">
+  </picture>
+</p>
 
 The settings list what each profile fills. If a key is missing, they say which fields stay blank
 until you add it.
@@ -127,7 +136,8 @@ change.
 Cards you add later join the end of the queue. Run it again after adding some, or tick **Then sort
 new cards by frequency, most common words first** in the settings to sort after each daily fill.
 
-If your deck options show new cards in another order, Wordwise tells you which ones to change.
+If your deck options show new cards in another order, Wordwise tells you
+[which ones to change](docs/sorting.md#check-your-deck-options).
 
 ## Services, limits and privacy
 
@@ -147,7 +157,9 @@ settings there. On its free plan, DeepL
 
 ## The cards in the pictures
 
-<img alt="The backs of three cards: “der Baum” in blue, “die Blume” in red and “das Buch” in green" src="docs/images/genders.png" width="720">
+<p>
+  <img alt="The backs of three cards: “der Baum” in blue, “die Blume” in red and “das Buch” in green" src="docs/images/genders.png" width="720">
+</p>
 
 The covers show a word's gender: blue with trees for masculine, red with tulips for feminine,
 green with leaves for neuter. To get this note type, download
@@ -157,18 +169,12 @@ the note type **Vocabulary Covers** and four example cards.
 It works for all the languages above: it underlines the word in your sentence even when its form
 differs, such as *gehen* in "Wir sind ins Kino gegangen", and shows Arabic from right to left.
 
-Two things to know when you set it up in Wordwise:
+Two things to know when you set it up in Wordwise: it has no Frequency field, and Forvo recordings belong
+in `Pronunciation2`. [The note type in the pictures](docs/note-type.md) explains this, its fields, and how to
+update it or change its look.
 
-- It has no Frequency field. If you want one, add it in **Tools ▸ Manage Note Types ▸ Fields…**.
-- For Forvo recordings, choose the field `Pronunciation2`. `Pronunciation` is for a recording of
-  the sentence.
-
-To update an older version, open the new file too. If you have added fields, Anki leaves your note type
-as it is and adds a second one, **Vocabulary Covers+**. Then copy the three texts from
-[_NOTE TEMPLATE](_NOTE%20TEMPLATE) into yours, under **Tools ▸ Manage Note Types ▸ Cards…**.
-
-Wordwise doesn't need this note type. To color your own cards by gender, see the
-[guide](docs/guide.md#color-your-own-cards-by-gender).
+Wordwise doesn't need this note type. You can also
+[color your own cards by gender](docs/note-type.md#color-your-own-cards-by-gender).
 
 ## Questions
 
@@ -180,13 +186,14 @@ AnkiMobile as usual.
 The word may not be in your list or in the dictionary, or a search in the last 30 days found
 nothing. Words that aren't nouns get no gender, and regular words get no irregular forms. To
 search again now, open the note and click the Wordwise button.
+[Problems and messages](docs/troubleshooting.md) lists the reasons for each field.
 
 **My frequencies look wrong.**
 Versions before 0.4.0 saved how often a word occurs instead of its rank. Here is
-[how to replace the old numbers](docs/guide.md#replace-frequencies-from-before-version-040).
+[how to replace the old numbers](docs/troubleshooting.md#frequencies-from-before-version-040).
 
-The [guide](docs/guide.md) explains every setting and limit in detail. If something doesn't work,
-[open an issue](https://github.com/Cloufish/wordwise/issues), but leave out your API keys.
+If something else doesn't work, [open an issue](https://github.com/Cloufish/wordwise/issues), but leave
+out your API keys.
 
 ## Development
 
@@ -223,4 +230,4 @@ CI run has the file, the link and the text to paste. The text comes from
   [Gentium Book Plus](https://software.sil.org/gentium/) by SIL. Both are under the
   [SIL Open Font License](https://openfontlicense.org/).
 
-If you share a deck, see [what to credit](docs/guide.md#share-your-deck).
+If you share a deck, see [what to credit](docs/services.md#share-your-deck).

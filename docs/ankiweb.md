@@ -33,5 +33,5 @@ Wordwise sends the word, its first meaning or your example sentence to the servi
 
 - You need Anki 2.1.50 or newer on a computer. The filled cards sync to your phone.
 - If you installed Wordwise from GitHub before, write down your settings and delete that copy under **Tools > Add-ons** first. Otherwise Anki runs both.
-- Setup with pictures: [README](https://github.com/Cloufish/wordwise#readme). Every setting and limit: [guide](https://github.com/Cloufish/wordwise/blob/main/docs/guide.md).
+- [Setup with pictures](https://github.com/Cloufish/wordwise/blob/main/docs/setup.md), and the [documentation](https://github.com/Cloufish/wordwise/blob/main/docs/README.md) of every feature and setting.
 - Something doesn't work? [Open an issue](https://github.com/Cloufish/wordwise/issues), but leave out your API keys.
