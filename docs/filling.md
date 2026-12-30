@@ -64,8 +64,8 @@ whether to fill it in:
 </p>
 
 - The upper part counts the blanks for each field. A field is also blank if it only has empty lines or spaces.
-- Then you see what this costs you at Forvo and DeepL, and how long images take if there are more than Pexels allows in
-  an hour.
+- Then you see what this costs you at Forvo and DeepL, and how long images take if there are more than Wordwise may
+  fetch in an hour.
 - **Blank fields left out** are those where searching makes no sense now:
   - words that aren't in your frequency list
   - searches that found nothing in the last 30 days
@@ -85,7 +85,7 @@ A window shows the progress. Wordwise fetches one note after the other, so a lar
 **To stop,** press <kbd>Esc</kbd> or close that window. Notes that are already done keep their new content, and you can
 continue later with **Fill Missing Fields…**.
 
-If there are more images than Pexels allows in an hour, everything else is done first. Then Wordwise waits until it may fetch
+If there are more images than Wordwise may fetch in an hour, everything else is done first. Then Wordwise waits until it may fetch
 the remaining images. You can stop that as well, see [Limits](services.md#limits).
 
 At the end, a summary shows what was filled in:
@@ -123,7 +123,7 @@ problem, you see nothing.
 **What it leaves for the next day:**
 
 - It fills up to 500 notes a day, the newest first. If you have more blanks, run **Fill Missing Fields…** once.
-- It doesn't wait for Pexels. Images over the hourly limit come the next day.
+- It doesn't wait for the hourly limit of Pexels or Pixabay. The images that are left come the next day.
 
 Wordwise can also [sort your new cards](sorting.md#sort-after-each-daily-fill) after each daily fill.
 

@@ -9,6 +9,7 @@ learn the most common words first.
 - [What it sorts](#what-it-sorts)
 - [Check your deck options](#check-your-deck-options)
 - [Sort after each daily fill](#sort-after-each-daily-fill)
+- [If you study on several devices](#if-you-study-on-several-devices)
 - [Reviews](#reviews)
 
 ## Sort them
@@ -75,6 +76,20 @@ Tick **Then sort new cards by frequency, most common words first** in the [setti
 - It waits while you review, because Anki would otherwise replace the card on your screen. It sorts when you leave the review or
   close Anki.
 - "Wordwise sorted your new cards by frequency." tells you that it's done. If your cards were already in order, you see nothing.
+
+## If you study on several devices
+
+> [!WARNING]
+> Sync all your devices before you sort. Otherwise, new cards that you studied on another device can become new again.
+
+If a card was changed on two devices, Anki keeps the later change. Sorting changes your new cards, so it can replace what you
+studied on your phone in the meantime. The reviews stay in the card's history, but the card starts over.
+
+- **After studying on your phone,** sync it there. Then open Anki on the computer. If it's already open, click **Sync**.
+- **If you sort after each daily fill,** do this every time. The fill starts shortly after you open Anki, once syncing has
+  finished, and sorting follows. If you have turned off automatic syncing in Anki's preferences, sort from the menu instead.
+
+Sorting never needs a one-way sync. Anki asks for that after other changes, for example when you add a field to a note type.
 
 ## Reviews
 

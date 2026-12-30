@@ -106,7 +106,7 @@ class Clock:
 
 
 class ImageSites:
-    """Fake Pexels and Pixabay. Set a reply to a dict, an HTTP status or an exception."""
+    """Fake Pexels and Pixabay. Set a reply to a dict, an HTTP status (also with a text) or an exception."""
 
     def __init__(self, clock):
         self.clock = clock
@@ -127,15 +127,12 @@ class ImageSites:
         return io.BytesIO(b"image from " + url.encode())
 
     def _reply(self, reply):
-        if isinstance(reply, int):
-            raise urllib.error.HTTPError("https://x", reply, "error", {}, io.BytesIO(b""))
+        status, text = reply if isinstance(reply, tuple) else (reply, "")
+        if isinstance(status, int):
+            raise urllib.error.HTTPError("https://x", status, "error", {}, io.BytesIO(text.encode()))
         if isinstance(reply, Exception):
             raise reply
         return io.BytesIO(json.dumps(reply).encode())
-
-    def most_pexels_searches_in_an_hour(self):
-        times = [t for t, _ in self.pexels_searches]
-        return max(sum(start <= t < start + 3600 for t in times) for start in times)
 
 
 @pytest.fixture

@@ -27,7 +27,8 @@ names the gender.
 The card is `#fcfbf9` with `#262220` text, or `#23201e` with `#ece7e0` in the dark theme.
 
 - Blue, red and green always mean a gender. Don't use them for anything else on a card or a profile.
-  The exceptions are the logo, the four books in an empty profile list and the red text of a problem.
+  The exceptions are the logo and the four books in an empty profile list.
+- Problems and warnings are written in a red of their own, `#b3261e`, or `#ff8585` in the dark theme.
 - Gold is too light for text on the light card. Use `#8a5f12` there, and no white text on gold.
 - Text in the settings has a contrast of at least 5 to 1. Keep it above 4.5 to 1.
 
@@ -66,7 +67,7 @@ versions to keep its name. The license has to stay next to them.
 
 - Profiles come first. Keys are on a tab of their own, because you enter them once.
 - Problems are explained in the window, next to the buttons, and the field to change gets the focus.
-- A message says what stays blank and what to do about it: "Images stay blank until you add a Pexels
+- A message says what stays blank and what to do about it: "Images stay blank until you add a Pixabay
   key."
 - The remark under the fields only appears for languages it applies to.
 - Labels use the words people see in Anki, such as Note Type and deck, in plain sentences.

@@ -56,6 +56,9 @@ Off at first. When it's on, Wordwise fills new blanks once a day without asking.
 Off at first, and only available together with the daily fill. It
 [sorts your new cards](sorting.md#sort-after-each-daily-fill) after each daily fill.
 
+When it's on, a red text reminds you to sync your other devices before you open Anki here. Otherwise, new cards you studied there
+[can become new again](sorting.md#if-you-study-on-several-devices).
+
 ### Overwrite existing field content when fetching
 
 Off at first, so Wordwise only fills blank fields. When it's on, the Wordwise button in the editor and
@@ -224,6 +227,6 @@ The settings are in the add-on's own folder on your computer. They aren't synced
 computer share them. The keys are stored there as plain text, in the file `meta.json`, so don't pass that folder on.
 
 Its subfolder `user_files` holds what Wordwise has to remember: searches that found nothing, how many requests it sent
-to Pexels and Forvo, and the day of the last daily fill.
+to Pexels, Pixabay and Forvo, and the day of the last daily fill.
 
 To open the folder, select Wordwise in **Tools ▸ Add-ons** and click **View Files**.

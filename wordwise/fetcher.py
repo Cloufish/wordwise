@@ -217,8 +217,8 @@ def fetch_for_note(
 ) -> FetchResult:
     """Look up the given targets and fill the note's fields in memory; the caller saves the note.
 
-    With postpone_images, an image that Pexels' hourly limit doesn't allow yet is left
-    for later. Otherwise Pixabay is asked instead, which is only fine for single notes.
+    With postpone_images, an image that the hourly limit doesn't allow yet is left for
+    later. Otherwise Pixabay is asked instead of Pexels, which is only fine for single notes.
     """
     result = FetchResult()
 
@@ -248,7 +248,7 @@ def fetch_for_note(
         else:
             result.frequency_not_found = True
 
-    if is_due(IMAGE) and postpone_images and cfg["pexels_api_key"] and images.pexels_wait() > 0:
+    if is_due(IMAGE) and postpone_images and images.wait(cfg) > 0:
         result.image_postponed = True
     elif is_due(IMAGE):
         language = "" if source.meaning else source.language

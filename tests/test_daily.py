@@ -133,6 +133,17 @@ def test_images_over_the_hourly_limit_are_left_without_waiting(col, add, fetch, 
     assert sites.pixabay_searches == []
 
 
+def test_images_over_the_limit_are_also_left_with_only_a_pixabay_key(col, add, fetch, cfg, sites, clock):
+    cfg.update(pexels_api_key="", pixabay_api_key="key")
+    for _ in range(200):
+        add(Word="Haus")
+    started = clock.now
+    fetched, _ = fetch()
+    daily.save(col, fetched)
+    assert len(col.find_notes("Image:_*")) == len(sites.pixabay_searches) == 180
+    assert clock.now - started < 3600
+
+
 def test_gives_up_soon_without_internet(add, fetch, api, monkeypatch):
     for _ in range(10):
         add(Word="Haus")

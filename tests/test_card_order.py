@@ -34,6 +34,15 @@ def test_the_most_common_word_comes_first(col, profile):
     assert queue(col) == ["common", "medium", "rare"]
 
 
+def test_sorting_never_needs_a_one_way_sync(col, profile):
+    add(col, "rare", "9000")
+    add(col, "common", "12")
+    schema = col.db.scalar("select scm from col")
+    sort(col, profile)
+    assert queue(col) == ["common", "rare"]
+    assert col.db.scalar("select scm from col") == schema
+
+
 def test_words_without_a_frequency_go_last_in_their_old_order(col, profile):
     for word, frequency in (("b", ""), ("a", "<br>"), ("c", "unknown"), ("known", "5")):
         add(col, word, frequency)
