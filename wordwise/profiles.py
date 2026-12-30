@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Dict, Iterable, List, Optional, Set
+from typing import Dict, Iterable, List, Optional, Sequence, Set
+
+from . import dictionary, languages
 
 # A card studied in a filtered deck still belongs to its home deck.
 _HOME_DECK = "case when odid then odid else did end"
@@ -11,6 +13,34 @@ _HOME_DECK = "case when odid then odid else did end"
 def same_scope(a: dict, b: dict) -> bool:
     """True if both profiles cover the same note type and deck, so one is never used."""
     return a["note_type"] == b["note_type"] and (a.get("deck_id") or None) == (b.get("deck_id") or None)
+
+
+def title(profile: dict) -> str:
+    """The name of a profile, or else its language."""
+    return profile.get("name") or languages.get(profile.get("gender_language") or dictionary.DEFAULT_LANGUAGE).name
+
+
+def listed(items: Sequence[str]) -> str:
+    """["image", "gender", "IPA"] -> "image, gender and IPA"."""
+    return " and ".join(part for part in (", ".join(items[:-1]), *items[-1:]) if part)
+
+
+_FILLS = {
+    "frequency_field": "frequency",
+    "image_field": "image",
+    "gender_field": "gender",
+    "ipa_field": "IPA",
+    "forms_field_1": "irregular forms",
+    "forms_field_2": "irregular forms",
+    "forms_field_3": "irregular forms",
+    "audio_field": "pronunciation",
+    "translation_field": "translation",
+}
+
+
+def fills(profile: dict) -> str:
+    """What a profile fills in, e.g. "Fills image, gender and IPA"."""
+    return "Fills " + listed(list(dict.fromkeys(name for key, name in _FILLS.items() if profile.get(key))))
 
 
 def about(profile: dict, problem: str) -> str:

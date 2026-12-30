@@ -18,7 +18,7 @@ Arabic, Chinese (Mandarin), Dutch, English, French, German, Greek, Italian, Japa
 
 ## How to use it
 
-1. Open **Tools > Wordwise Settings…**, click **Add…**, then choose your note type, its fields and the language.
+1. Open **Tools > Wordwise Settings…**, click **Add…**, then choose your note type, its fields and the language. An example card shows what Wordwise will fill in.
 2. Run **Tools > Wordwise: Fill Missing Fields…**. It shows how many blanks it found and asks before it changes anything.
 
 You can also click the Wordwise button while you add a note, select notes in the Browser, or let it fill new blanks once a day. It can put your new cards in order too, most common words first.

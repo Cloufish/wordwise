@@ -68,11 +68,12 @@ You need Anki 2.1.50 or newer on a computer.
    download the file that ends in `_50k.txt`, such as `de_50k.txt` for German. For Japanese, Korean
    and Vietnamese, [another list is better](docs/guide.md#lists-for-japanese-korean-and-vietnamese).
 3. **Get a key for images.** Sign up for a free [Pexels API key](https://www.pexels.com/api/).
-4. **Tell Wordwise about your cards.** In **Tools ▸ Wordwise Settings…**, paste the key, click
-   **Add…** and pick your note type. Fields with common names are already matched. Check them, and
-   set the ones you don't want to "(none)". Then choose the **Language of the words**.
+4. **Tell Wordwise about your cards.** In **Tools ▸ Wordwise Settings…**, paste the key under
+   **Service keys**. Then, under **Profiles**, click **Add…** and pick your note type. Fields with
+   common names are already matched. Check them, and set the ones you don't want to "(none)". Then
+   choose the **Language of the words**. The example card shows what Wordwise will fill in.
 
-   <img alt="The profile window, with a note type, the fields to read and the fields to fill" src="docs/images/profile.png">
+   <img alt="The profile window: on the left the fields to read and to fill, on the right an example card for “der Leuchtturm” with these fields filled in" src="docs/images/profile.png" width="760">
 
 5. **Fill your cards.** Run **Tools ▸ Wordwise: Fill Missing Fields…**. It tells you what it found
    and asks before it changes anything.
@@ -194,8 +195,8 @@ CI run has the file, the link and the text to paste. The text comes from
 - Photos are provided by [Pexels](https://www.pexels.com/) and [Pixabay](https://pixabay.com/), and
   pronunciations by [Forvo](https://forvo.com/).
 - The word lists are [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave.
-- The logo and the note type use [Grenze](https://fonts.google.com/specimen/Grenze) by Omnibus-Type.
-  The note type's other typeface is a renamed part of
+- The logo, the settings and the note type use [Grenze](https://fonts.google.com/specimen/Grenze) by Omnibus-Type.
+  Their other typeface is a renamed part of
   [Gentium Book Plus](https://software.sil.org/gentium/) by SIL. Both are under the
   [SIL Open Font License](https://openfontlicense.org/).
 

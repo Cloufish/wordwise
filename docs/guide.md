@@ -18,6 +18,10 @@ Every setting and limit in detail. For an introduction, see the [README](../READ
 A profile tells Wordwise which fields of a note type to read and which to fill. Add one in
 **Tools ▸ Wordwise Settings…**. The **Config** button in **Tools ▸ Add-ons** opens the same window.
 
+The example card beside the form shows what the profile will do. It uses a word in the language you
+choose, and its frequency comes from the list you choose. Point at a field in the form to see its
+place on the card, or click a part of the card to go to its field. Your own cards keep their design.
+
 **Deck** limits the whole profile, including its languages, to one deck and its sub-decks. You can
 have several profiles for the same note type, for example one per language:
 

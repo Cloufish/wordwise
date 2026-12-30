@@ -32,3 +32,14 @@ def test_region_only_matters_where_it_is_known():
     assert languages.base("pt-br") == "pt"
     assert languages.get("de-at").name == "German"
     assert languages.get("sv").has_gender
+
+
+def test_remark_says_what_is_special_about_a_language():
+    assert languages.remark("de") == ""
+    assert languages.remark("en") == "English has no grammatical gender, so that field stays blank."
+    assert languages.remark("ja") == (
+        "The IPA field also gets the kana. Japanese has no grammatical gender, so that field stays blank."
+    )
+    assert "pinyin" in languages.remark("zh") and "irregular forms" in languages.remark("zh")
+    assert languages.remark("ar") == "The IPA field also gets the spelling with vowel marks."
+    assert languages.remark("sv") == ""

@@ -1,8 +1,8 @@
-"""Tools > Wordwise Settings... dialog: image provider keys + per-Note-Type profiles."""
+"""Tools > Wordwise Settings... dialog: per-Note-Type profiles + keys of the online services."""
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from aqt import mw
 from aqt.qt import (
@@ -10,21 +10,25 @@ from aqt.qt import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QEvent,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QPushButton,
-    Qt,
+    QScrollArea,
+    QStyle,
+    QTabWidget,
     QVBoxLayout,
+    QWidget,
 )
-from aqt.utils import showWarning
+from aqt.theme import theme_manager
 
-from . import config_schema, dictionary, fetcher, languages, profiles
+from . import config_schema, dictionary, fetcher, languages, profiles, services
+from .covers import ExampleCard, ProfileList
 
 _NONE = "(none)"
 _ALL_DECKS = "(all decks)"
@@ -48,38 +52,47 @@ _FIELDS = {
 _REQUIRED = ("word_field", "image_field")
 
 
-def _profile_label(profile: dict) -> str:
-    name = f'{profile["name"]}: ' if profile.get("name") else ""
+def _where(profile: dict) -> str:
+    """The language, note type and deck of a profile. The language is left out if it's the title."""
     deck_id = profile.get("deck_id")
-    deck = (mw.col.decks.name_if_exists(deck_id) or _DELETED_DECK) if deck_id else _ALL_DECKS
-    language = profile.get("gender_language") or dictionary.DEFAULT_LANGUAGE
-    filled = [field for target in fetcher.TARGETS for field in fetcher.target_fields(profile, target)]
-    return f'{name}{profile["note_type"]} in {deck} [{language}]  ({profile["word_field"]} → {", ".join(filled)})'
-
-
-def _label_with_link(html: str) -> QLabel:
-    label = QLabel(html)
-    label.setOpenExternalLinks(True)
-    return label
+    deck = (mw.col.decks.name_if_exists(deck_id) or _DELETED_DECK) if deck_id else "all decks"
+    language = languages.get(profile.get("gender_language") or dictionary.DEFAULT_LANGUAGE).name
+    parts = [profile["note_type"], deck]
+    return ", ".join(parts if profiles.title(profile) == language else [language, *parts])
 
 
 def _row(*widgets) -> QHBoxLayout:
-    """Side by side, with the first one the widest."""
+    """Side by side, with the first one the widest. Text becomes a label between them."""
     row = QHBoxLayout()
     for i, widget in enumerate(widgets):
-        row.addWidget(widget, 1 if i else 2)
+        if isinstance(widget, str):
+            row.addWidget(QLabel(widget))
+        else:
+            row.addWidget(widget, 1 if i else 2)
     return row
 
 
-def _group(title: str, *rows, hint: str = "") -> QGroupBox:
+def _limit_width(combo: QComboBox) -> None:
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(12)
+
+
+def _note(html: str = "") -> QLabel:
+    note = QLabel(html)
+    note.setWordWrap(True)
+    note.setOpenExternalLinks(True)
+    return note
+
+
+def _group(title: str, *rows) -> QGroupBox:
+    """Rows are (label, content), or just a widget for the whole width."""
     form = QFormLayout()
     form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-    for label, content in rows:
-        form.addRow(label, content)
-    if hint:
-        note = QLabel(hint)
-        note.setWordWrap(True)
-        form.addRow(note)
+    for row in rows:
+        if isinstance(row, tuple):
+            form.addRow(*row)
+        else:
+            form.addRow(row)
     group = QGroupBox(title)
     group.setLayout(form)
     return group
@@ -111,7 +124,6 @@ class ProfileEditDialog(QDialog):
     def __init__(self, parent, profile: Optional[dict] = None, others: Optional[List[dict]] = None):
         super().__init__(parent)
         self.setWindowTitle("Wordwise Profile")
-        self.setMinimumWidth(560)
         self.profile = dict(profile) if profile else None
         self.others = others or []
 
@@ -120,15 +132,19 @@ class ProfileEditDialog(QDialog):
 
         self.note_type_combo = QComboBox()
         self.note_type_combo.addItems(sorted(mw.col.models.all_names()))
-        self.note_type_combo.currentTextChanged.connect(self._reload_fields)
 
         self.deck_combo = QComboBox()
         self.deck_combo.addItem(_ALL_DECKS, None)
         for deck in mw.col.decks.all_names_and_ids(include_filtered=False):
             self.deck_combo.addItem(deck.name, deck.id)
 
+        # Long names of decks and fields must not make the window wider.
+        for combo in (self.note_type_combo, self.deck_combo):
+            _limit_width(combo)
         combos: Dict[str, QComboBox] = {key: QComboBox() for key in _FIELDS}
         self.field_combos = combos
+        for combo in combos.values():
+            _limit_width(combo)
 
         self.language_box = _LanguageBox(dictionary.DEFAULT_LANGUAGE)
         self.audio_language_box = _LanguageBox(placeholder="same as the words")
@@ -136,15 +152,21 @@ class ProfileEditDialog(QDialog):
 
         self.path_edit = QLineEdit()
         self.path_edit.setPlaceholderText("Hermit Dave .txt, or a .json array of words")
-        browse_btn = QPushButton("Browse…")
-        browse_btn.clicked.connect(self._browse)
+        self.browse_btn = QPushButton("Browse…")
+        self.browse_btn.clicked.connect(self._browse)
+
+        self.remark_label = _note()
+        self.problem_label = _note()
+        self.problem_label.setStyleSheet(f"color: {'#eda5b6' if theme_manager.night_mode else '#9c3d54'}")
+        self.card = ExampleCard()
+        self.card.clicked.connect(lambda key: self.field_combos[key].setFocus())
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
 
-        layout = QVBoxLayout()
-        layout.addWidget(
+        form = QVBoxLayout()
+        form.addWidget(
             _group(
                 "Applies to",
                 ("Profile name:", self.name_edit),
@@ -152,22 +174,20 @@ class ProfileEditDialog(QDialog):
                 ("Deck and its sub-decks:", self.deck_combo),
             )
         )
-        layout.addWidget(
+        form.addWidget(
             _group(
                 "Fields to read",
                 ("Word:", combos["word_field"]),
                 ("Language of the words:", self.language_box),
                 ("Definition:", combos["image_search_field"]),
                 ("Sentence:", combos["sentence_field"]),
-                hint="Images are searched with the first meaning in the definition, or else with the word. "
-                'If the definition gives the word type, such as "(n.)" or "Verb", that is used too.',
             )
         )
-        layout.addWidget(
+        form.addWidget(
             _group(
                 "Fields to fill",
                 ("Frequency:", combos["frequency_field"]),
-                ("Frequency list file:", _row(self.path_edit, browse_btn)),
+                ("Frequency list:", _row(self.path_edit, self.browse_btn)),
                 ("Image:", combos["image_field"]),
                 ("Gender:", combos["gender_field"]),
                 ("IPA:", combos["ipa_field"]),
@@ -175,19 +195,90 @@ class ProfileEditDialog(QDialog):
                     "Irregular forms:",
                     _row(combos["forms_field_1"], combos["forms_field_2"], combos["forms_field_3"]),
                 ),
-                ("Pronunciation, Forvo language:", _row(combos["audio_field"], self.audio_language_box)),
-                ("Translation of the sentence, into:", _row(combos["translation_field"], self.translation_language_box)),
-                hint="The IPA field also gets pinyin for Chinese, kana for Japanese and the vowelled spelling for "
-                "Arabic. Gender and irregular forms stay blank in languages that don't have them.",
+                ("Pronunciation:", _row(combos["audio_field"], "in", self.audio_language_box)),
+                ("Translation:", _row(combos["translation_field"], "into", self.translation_language_box)),
+                self.remark_label,
             )
         )
-        layout.addWidget(buttons)
-        self.setLayout(layout)
+        form.addStretch()
+        self.buttons = buttons
+        self._put_together(form)
 
         if self.profile:
             self._show(self.profile)
         else:
             self._reload_fields(self.note_type_combo.currentText())
+        self._watch()
+        self._on_change()
+        self._fit()
+
+    def _put_together(self, form: QVBoxLayout) -> None:
+        """The form on the left, which scrolls on a low screen, and the example card on the right."""
+        content = QWidget()
+        content.setLayout(form)
+        self.form_area = QScrollArea()
+        self.form_area.setWidgetResizable(True)
+        self.form_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.form_area.setWidget(content)
+
+        bottom = QHBoxLayout()
+        bottom.setContentsMargins(12, 0, 12, 12)
+        bottom.addWidget(self.problem_label, 1)
+        bottom.addWidget(self.buttons)
+        left = QVBoxLayout()
+        left.addWidget(self.form_area, 1)
+        left.addLayout(bottom)
+        layout = QHBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addLayout(left, 1)
+        layout.addWidget(self.card)
+        self.setLayout(layout)
+
+    def _watch(self) -> None:
+        self.note_type_combo.currentTextChanged.connect(self._reload_fields)
+        for combo in (*self.field_combos.values(), self.language_box, self.audio_language_box, self.translation_language_box):
+            combo.currentTextChanged.connect(self._on_change)
+        self.path_edit.textChanged.connect(self._on_change)
+        self.deck_combo.currentIndexChanged.connect(lambda _: self._on_change())
+
+        # Which part of the example card each of these is about.
+        self._part_of = {combo: key for key, combo in self.field_combos.items()}
+        self._part_of[self.language_box] = "word_field"
+        self._part_of[self.path_edit] = "frequency_field"
+        self._part_of[self.audio_language_box] = "audio_field"
+        self._part_of[self.translation_language_box] = "translation_field"
+        for widget in self._part_of:
+            widget.installEventFilter(self)
+
+    def _fit(self) -> None:
+        """Show the whole form if the screen is high enough. Otherwise it scrolls."""
+        wanted = self.form_area.widget().sizeHint()
+        scroll_bar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
+        self.form_area.setMinimumWidth(max(wanted.width(), 500) + scroll_bar)
+        height = wanted.height() + self.buttons.sizeHint().height() + 30
+        screen = self.screen()
+        self.resize(self.sizeHint().width(), min(height, screen.availableGeometry().height() - 60) if screen else height)
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() in (QEvent.Type.FocusIn, QEvent.Type.Enter):
+            self.card.point_out(self._part_of.get(watched, ""))
+        elif event.type() in (QEvent.Type.FocusOut, QEvent.Type.Leave):
+            focused = next((key for widget, key in self._part_of.items() if widget.hasFocus()), "")
+            self.card.point_out(focused)
+        return super().eventFilter(watched, event)
+
+    def _on_change(self, *_) -> None:
+        values = self._values()
+        self.card.show_profile(values)
+        remark = languages.remark(values["gender_language"])
+        self.remark_label.setText(remark)
+        self.remark_label.setVisible(bool(remark))
+        self.problem_label.clear()
+        for widget in (self.path_edit, self.browse_btn):
+            widget.setEnabled(bool(values["frequency_field"]))
+        self.audio_language_box.setEnabled(bool(values["audio_field"]))
+        self.translation_language_box.setEnabled(bool(values["translation_field"]))
 
     def _show(self, profile: dict) -> None:
         self.name_edit.setText(profile.get("name") or "")
@@ -223,69 +314,142 @@ class ProfileEditDialog(QDialog):
         if path:
             self.path_edit.setText(path)
 
-    def _accept(self) -> None:
-        if not self.note_type_combo.currentText():
-            showWarning("Choose a Note Type.", parent=self)
-            return
+    def _values(self) -> dict:
+        """The profile as it is now in the window."""
         fields = {key: combo.currentText() for key, combo in self.field_combos.items()}
-        fields = {key: "" if name == _NONE else name for key, name in fields.items()}
         language = self.language_box.code() or dictionary.DEFAULT_LANGUAGE
-        result_profile = {
+        return {
             "name": self.name_edit.text().strip(),
             "note_type": self.note_type_combo.currentText(),
             "deck_id": self.deck_combo.currentData(),
-            **fields,
+            **{key: "" if name == _NONE else name for key, name in fields.items()},
             "gender_language": language,
             "audio_language": self.audio_language_box.code() or language,
             "translation_language": self.translation_language_box.code(),
             "frequency_list_path": self.path_edit.text().strip(),
         }
-        if fields["frequency_field"] and not result_profile["frequency_list_path"]:
-            showWarning(f"Choose a frequency list file, or set Frequency to {_NONE}.", parent=self)
-            return
-        if fields["translation_field"] and not fields["sentence_field"]:
-            showWarning(f"Choose the Sentence field to translate, or set Translation to {_NONE}.", parent=self)
-            return
-        if fields["translation_field"] and not result_profile["translation_language"]:
-            showWarning("Choose a language to translate into.", parent=self)
-            return
-        conflict = fetcher.field_conflict(result_profile)
+
+    def _problem(self, profile: dict) -> Optional[Tuple[str, QWidget]]:
+        """What has to be changed before the profile can be used, and where."""
+        if not profile["note_type"]:
+            return "Choose a Note Type.", self.note_type_combo
+        if profile["frequency_field"] and not profile["frequency_list_path"]:
+            return f"Choose a frequency list, or set Frequency to {_NONE}.", self.path_edit
+        if profile["translation_field"] and not profile["sentence_field"]:
+            return f"Choose the Sentence field to translate, or set Translation to {_NONE}.", self.field_combos["sentence_field"]
+        if profile["translation_field"] and not profile["translation_language"]:
+            return "Choose a language to translate into.", self.translation_language_box
+        conflict = fetcher.field_conflict(profile)
         if conflict:
-            showWarning(conflict, parent=self)
+            return conflict, self._second_use(profile)
+        if any(profiles.same_scope(profile, other) for other in self.others):
+            return "Another profile already covers this Note Type and deck. Edit that one, or choose another deck.", self.deck_combo
+        return None
+
+    def _second_use(self, profile: dict) -> QWidget:
+        """The box that chooses a field another box already uses."""
+        seen = set()
+        for key in _FIELDS:
+            if profile[key] and profile[key] in seen:
+                return self.field_combos[key]
+            seen.add(profile[key])
+        return self.field_combos["word_field"]
+
+    def _accept(self) -> None:
+        profile = self._values()
+        problem = self._problem(profile)
+        if problem:
+            text, widget = problem
+            self.problem_label.setText(text)
+            self.form_area.ensureWidgetVisible(widget)
+            widget.setFocus()
             return
-        if any(profiles.same_scope(result_profile, other) for other in self.others):
-            showWarning("Another profile already covers this Note Type and deck. Edit that one, or choose another deck.", parent=self)
-            return
-        self.result_profile = result_profile
+        self.result_profile = profile
         self.accept()
+
+
+class _KeyEdit(QWidget):
+    """An API key, hidden until asked to show it."""
+
+    def __init__(self, key: str, service: str):
+        super().__init__()
+        self.edit = QLineEdit(key)
+        self.edit.setAccessibleName(f"{service} API key")
+        self.edit.setPlaceholderText("no key yet")
+        show = QPushButton("Show")
+        show.setCheckable(True)
+        show.setAutoDefault(False)
+        show.setAccessibleName(f"Show the {service} API key")
+        show.toggled.connect(self._set_shown)
+        self._set_shown(False)
+        layout = QHBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.edit, 1)
+        layout.addWidget(show)
+        self.setLayout(layout)
+        self.setFocusProxy(self.edit)
+
+    def _set_shown(self, shown: bool) -> None:
+        self.edit.setEchoMode(QLineEdit.EchoMode.Normal if shown else QLineEdit.EchoMode.Password)
+
+    def key(self) -> str:
+        return self.edit.text().strip()
 
 
 class SettingsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent or mw)
         self.setWindowTitle("Wordwise Settings")
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(560)
 
         self.cfg = config_schema.get_config()
+        self.key_edits = {
+            f"{service.lower()}_api_key": _KeyEdit(self.cfg[f"{service.lower()}_api_key"], service)
+            for service in ("Pexels", "Pixabay", "Forvo", "DeepL")
+        }
 
-        self.pexels_api_key_edit = QLineEdit(self.cfg["pexels_api_key"])
-        self.pexels_api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._profiles_tab(), "Profiles")
+        self.tabs.addTab(self._keys_tab(), "Service keys")
 
-        self.pixabay_api_key_edit = QLineEdit(self.cfg["pixabay_api_key"])
-        self.pixabay_api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self._save)
+        buttons.rejected.connect(self.reject)
 
-        self.forvo_api_key_edit = QLineEdit(self.cfg["forvo_api_key"])
-        self.forvo_api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        layout = QVBoxLayout()
+        layout.addWidget(self.tabs)
+        layout.addWidget(buttons)
+        self.setLayout(layout)
 
-        self.deepl_api_key_edit = QLineEdit(self.cfg["deepl_api_key"])
-        self.deepl_api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        for edit in self.key_edits.values():
+            edit.edit.textChanged.connect(self._show_missing_keys)
+        self._reload_profile_list()
+
+    def _profiles_tab(self) -> QWidget:
+        self.profile_list = ProfileList()
+        self.profile_list.itemDoubleClicked.connect(lambda _: self._edit_profile())
+        self.profile_list.currentRowChanged.connect(self._on_row_changed)
+
+        self.add_btn = QPushButton("Add…")
+        self.edit_btn = QPushButton("Edit…")
+        self.remove_btn = QPushButton("Remove")
+        self.add_btn.clicked.connect(self._add_profile)
+        self.edit_btn.clicked.connect(self._edit_profile)
+        self.remove_btn.clicked.connect(self._remove_profile)
+        list_buttons = QHBoxLayout()
+        for button in (self.add_btn, self.edit_btn, self.remove_btn):
+            button.setAutoDefault(False)
+            list_buttons.addWidget(button)
+        list_buttons.addStretch()
+
+        self.missing_label = _note()
+        self.missing_label.setOpenExternalLinks(False)
+        self.missing_label.linkActivated.connect(lambda _: self._go_to_missing_key())
 
         self.overwrite_checkbox = QCheckBox("Overwrite existing field content when fetching")
         self.overwrite_checkbox.setChecked(self.cfg.get("overwrite_existing", False))
-
         self.auto_fill_checkbox = QCheckBox("Fill missing fields automatically once a day, while Anki is open")
         self.auto_fill_checkbox.setChecked(self.cfg["auto_fill"])
-
         self.auto_sort_checkbox = QCheckBox("Then sort new cards by frequency, most common words first")
         self.auto_sort_checkbox.setChecked(self.cfg["auto_sort"])
         self.auto_sort_checkbox.setEnabled(self.cfg["auto_fill"])
@@ -294,73 +458,103 @@ class SettingsDialog(QDialog):
         auto_sort_row.addSpacing(20)
         auto_sort_row.addWidget(self.auto_sort_checkbox)
 
-        self.profile_list = QListWidget()
-        self._reload_profile_list()
-
-        add_btn = QPushButton("Add…")
-        edit_btn = QPushButton("Edit…")
-        remove_btn = QPushButton("Remove")
-        add_btn.clicked.connect(self._add_profile)
-        edit_btn.clicked.connect(self._edit_profile)
-        remove_btn.clicked.connect(self._remove_profile)
-
-        profile_btn_row = QHBoxLayout()
-        profile_btn_row.addWidget(add_btn)
-        profile_btn_row.addWidget(edit_btn)
-        profile_btn_row.addWidget(remove_btn)
-
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self._save)
-        buttons.rejected.connect(self.reject)
-
         layout = QVBoxLayout()
-        # The providers' API terms ask for these links.
-        layout.addWidget(
-            _label_with_link(
-                "Pexels API key (primary image source). "
-                '<a href="https://www.pexels.com/">Photos provided by Pexels</a>'
-            )
-        )
-        layout.addWidget(self.pexels_api_key_edit)
-        layout.addWidget(
-            _label_with_link(
-                "Pixabay API key (fallback, used when Pexels finds nothing). "
-                '<a href="https://pixabay.com/">Images from Pixabay</a>'
-            )
-        )
-        layout.addWidget(self.pixabay_api_key_edit)
-        layout.addWidget(
-            _label_with_link('Forvo API key (optional). <a href="https://forvo.com/">Pronunciations by Forvo</a>')
-        )
-        layout.addWidget(self.forvo_api_key_edit)
-        layout.addWidget(
-            _label_with_link(
-                'DeepL API key (optional). <a href="https://www.deepl.com/pro-api">DeepL</a> translates your sentences. '
-                "On its free plan, it may store them."
-            )
-        )
-        layout.addWidget(self.deepl_api_key_edit)
-        layout.addWidget(self.overwrite_checkbox)
+        layout.addWidget(self.profile_list, 1)
+        layout.addLayout(list_buttons)
+        layout.addWidget(self.missing_label)
+        layout.addSpacing(8)
         layout.addWidget(self.auto_fill_checkbox)
         layout.addLayout(auto_sort_row)
-        layout.addWidget(QLabel("Note Type profiles:"))
-        layout.addWidget(self.profile_list)
-        layout.addLayout(profile_btn_row)
-        layout.addWidget(buttons)
-        self.setLayout(layout)
+        layout.addWidget(self.overwrite_checkbox)
+        tab = QWidget()
+        tab.setLayout(layout)
+        return tab
 
-    def _reload_profile_list(self) -> None:
+    def _keys_tab(self) -> QWidget:
+        labels = {}
+        for service in ("Pexels", "Pixabay", "Forvo", "DeepL"):
+            labels[service] = QLabel(f"{service}:")
+            labels[service].setMinimumWidth(self.fontMetrics().horizontalAdvance("Pixabay:") + 4)
+        layout = QVBoxLayout()
+        # The providers' API terms ask for the links to their sites.
+        layout.addWidget(
+            _group(
+                "Images",
+                (labels["Pexels"], self.key_edits["pexels_api_key"]),
+                (labels["Pixabay"], self.key_edits["pixabay_api_key"]),
+                _note(
+                    "One key is enough. Pixabay is asked when Pexels finds nothing.<br>"
+                    'Get a free key from <a href="https://www.pexels.com/api/">Pexels</a> or '
+                    '<a href="https://pixabay.com/api/docs/">Pixabay</a>.<br>'
+                    '<a href="https://www.pexels.com/">Photos provided by Pexels</a>, '
+                    '<a href="https://pixabay.com/">images from Pixabay</a>.'
+                ),
+            )
+        )
+        layout.addWidget(
+            _group(
+                "Pronunciations",
+                (labels["Forvo"], self.key_edits["forvo_api_key"]),
+                _note(
+                    '<a href="https://api.forvo.com/plans-and-pricing/">Get a key from Forvo</a>. '
+                    '<a href="https://forvo.com/">Pronunciations by Forvo</a>.'
+                ),
+            )
+        )
+        layout.addWidget(
+            _group(
+                "Translations of sentences",
+                (labels["DeepL"], self.key_edits["deepl_api_key"]),
+                _note(
+                    '<a href="https://www.deepl.com/pro-api">Get a key from DeepL</a>. '
+                    "On its free plan, DeepL may store your sentences."
+                ),
+            )
+        )
+        layout.addWidget(_note("Gender, IPA and irregular forms come from Wiktionary and need no key."))
+        layout.addStretch()
+        tab = QWidget()
+        tab.setLayout(layout)
+        return tab
+
+    def _reload_profile_list(self, select: int = 0) -> None:
         self.profile_list.clear()
         for profile in self.cfg["profiles"]:
-            item = QListWidgetItem(_profile_label(profile))
-            item.setData(Qt.ItemDataRole.UserRole, profile)
-            self.profile_list.addItem(item)
+            self.profile_list.add_profile(
+                profiles.title(profile),
+                _where(profile),
+                profiles.fills(profile),
+                profile.get("gender_language") or dictionary.DEFAULT_LANGUAGE,
+                bool(profile.get("gender_field")),
+            )
+        self.profile_list.setCurrentRow(min(select, self.profile_list.count() - 1))
+        self._on_row_changed(self.profile_list.currentRow())
+        self._show_missing_keys()
+
+    def _on_row_changed(self, row: int) -> None:
+        self.edit_btn.setEnabled(row >= 0)
+        self.remove_btn.setEnabled(row >= 0)
+
+    def _missing_keys(self) -> Dict[str, List[str]]:
+        entered = {name: edit.key() for name, edit in self.key_edits.items()}
+        return services.missing_keys(self.cfg["profiles"], entered)
+
+    def _show_missing_keys(self, *_) -> None:
+        text = services.describe_missing(self._missing_keys())
+        self.missing_label.setText(f'{text} <a href="#keys">Go to service keys</a>' if text else "")
+        self.missing_label.setVisible(bool(text))
+
+    def _go_to_missing_key(self) -> None:
+        self.tabs.setCurrentIndex(1)
+        for service in self._missing_keys():
+            self.key_edits[f"{service}_api_key"].setFocus()
+            break
 
     def _add_profile(self) -> None:
         dlg = ProfileEditDialog(self, others=self.cfg["profiles"])
         if dlg.exec():
             self.cfg["profiles"].append(dlg.result_profile)
-            self._reload_profile_list()
+            self._reload_profile_list(len(self.cfg["profiles"]) - 1)
 
     def _edit_profile(self) -> None:
         row = self.profile_list.currentRow()
@@ -370,20 +564,18 @@ class SettingsDialog(QDialog):
         dlg = ProfileEditDialog(self, self.cfg["profiles"][row], others)
         if dlg.exec():
             self.cfg["profiles"][row] = dlg.result_profile
-            self._reload_profile_list()
+            self._reload_profile_list(row)
 
     def _remove_profile(self) -> None:
         row = self.profile_list.currentRow()
         if row < 0:
             return
         del self.cfg["profiles"][row]
-        self._reload_profile_list()
+        self._reload_profile_list(row)
 
     def _save(self) -> None:
-        self.cfg["pexels_api_key"] = self.pexels_api_key_edit.text().strip()
-        self.cfg["pixabay_api_key"] = self.pixabay_api_key_edit.text().strip()
-        self.cfg["forvo_api_key"] = self.forvo_api_key_edit.text().strip()
-        self.cfg["deepl_api_key"] = self.deepl_api_key_edit.text().strip()
+        for name, edit in self.key_edits.items():
+            self.cfg[name] = edit.key()
         self.cfg["overwrite_existing"] = self.overwrite_checkbox.isChecked()
         self.cfg["auto_fill"] = self.auto_fill_checkbox.isChecked()
         self.cfg["auto_sort"] = self.auto_sort_checkbox.isChecked()
