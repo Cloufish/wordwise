@@ -53,6 +53,23 @@ def label(code: str) -> str:
     return f"{KNOWN[code].name} ({code})" if code in KNOWN else code
 
 
+# What the IPA field gets as well.
+_READINGS = {"zh": "pinyin", "ja": "kana", "ar": "spelling with vowel marks"}
+
+
+def remark(code: str) -> str:
+    """What to know about a language when choosing fields, if anything."""
+    language = get(code)
+    lines = []
+    if base(code) in _READINGS:
+        lines.append(f"The IPA field also gets the {_READINGS[base(code)]}.")
+    if not language.has_forms:
+        lines.append(f"{language.name} has no grammatical gender or irregular forms, so those fields stay blank.")
+    elif not language.has_gender:
+        lines.append(f"{language.name} has no grammatical gender, so that field stays blank.")
+    return " ".join(lines)
+
+
 def code_from(entered: str) -> str:
     """The code for what someone chose or typed: "Greek (el)", "Greek" or "el"."""
     entered = entered.strip().lower()

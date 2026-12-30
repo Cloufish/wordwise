@@ -193,7 +193,7 @@ def frequency_rank(profile: dict, source: Source) -> Optional[str]:
     return frequency.lookup(source.word, path) or frequency.lookup(source.headword, path)
 
 
-def _spread(values: List[str], fields: List[str]) -> Dict[str, str]:
+def spread(values: List[str], fields: List[str]) -> Dict[str, str]:
     """One value per field. If there are more values than fields, the last field gets the rest."""
     last = len(fields) - 1
     if len(values) > len(fields):
@@ -307,7 +307,7 @@ def fetch_for_note(
     if FORMS in from_dictionary:
         found = forms.find(reply, source.word_types, source.meaning)
         if found.forms:
-            for name, value in _spread(found.forms, target_fields(profile, FORMS)).items():
+            for name, value in spread(found.forms, target_fields(profile, FORMS)).items():
                 note[name] = _html(value)
             result.forms_set = True
             misses.forget(keys[FORMS])

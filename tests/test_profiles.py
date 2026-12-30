@@ -118,3 +118,15 @@ def test_scan_names_the_profile_with_a_missing_field(col, profile, decks):
     cfg = {"pexels_api_key": "k", "pixabay_api_key": "", "profiles": [broken]}
     problems = scan.find_incomplete_notes(col, cfg, misses.Misses()).problems
     assert problems == ['Profile "German": Note type "Test" has no field "Renamed"']
+
+
+def test_title_is_the_name_or_else_the_language():
+    assert profiles.title({"name": "Travel", "gender_language": "es"}) == "Travel"
+    assert profiles.title({"name": "", "gender_language": "es"}) == "Spanish"
+    assert profiles.title({}) == "German"
+
+
+def test_summary_of_what_a_profile_fills():
+    profile = {"image_field": "Image", "gender_field": "Gender", "forms_field_2": "Plural"}
+    assert profiles.fills(profile) == "Fills image, gender and irregular forms"
+    assert profiles.fills({"image_field": "Image"}) == "Fills image"
